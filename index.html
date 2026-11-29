@@ -356,7 +356,7 @@
       border-radius: 24px;
       padding: 22px;
       box-shadow: 0 10px 30px rgba(0,0,0,0.15);
-      max-height: 82vh;
+      max-height: 85vh;
       display: flex;
       flex-direction: column;
     }
@@ -367,6 +367,12 @@
       font-weight: 700;
       text-align: center;
       flex-shrink: 0;
+    }
+
+    .modal-scroll-body {
+      overflow-y: auto;
+      flex: 1;
+      padding-right: 2px;
     }
 
     .summary-row {
@@ -429,6 +435,19 @@
       cursor: pointer;
     }
 
+    .settings-divider {
+      height: 1px;
+      background: #EBEBEF;
+      margin: 18px 0;
+    }
+
+    .settings-subtitle {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 10px;
+    }
+
     .field-group {
       margin-bottom: 14px;
     }
@@ -446,6 +465,74 @@
       border: 1px solid var(--border-color);
       border-radius: 12px;
       font-size: 14px;
+      outline: none;
+    }
+
+    /* Cat Management in Settings */
+    .cat-tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .cat-manage-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--tag-bg);
+      color: var(--text-main);
+      padding: 6px 12px;
+      border-radius: 18px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .cat-remove-btn {
+      background: #D4D4D8;
+      color: #111111;
+      border: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      font-size: 12px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .cat-remove-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .cat-add-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .cat-add-row input {
+      flex: 1;
+      padding: 10px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .cat-add-btn {
+      background: var(--active-bg);
+      color: var(--active-text);
+      border: none;
+      border-radius: 12px;
+      padding: 0 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
     }
 
     /* History List */
@@ -578,7 +665,7 @@
         🕒
         <span class="badge-dot" id="historyPendingDot"></span>
       </button>
-      <button class="icon-btn" onclick="openSettings()" title="連線設定">⚙️</button>
+      <button class="icon-btn" onclick="openSettings()" title="系統設定">⚙️</button>
     </div>
   </div>
 
@@ -648,17 +735,29 @@
   </div>
 </div>
 
-<!-- Settings Modal -->
-<div class="modal-overlay" id="settingsModal">
+<!-- Settings Modal (包含連線設定 + 對象管理) -->
+<div class="modal-overlay" id="settingsModal" onclick="if(event.target === this) closeSettings()">
   <div class="modal-card">
-    <h3 class="modal-title">Google Sheet 連線設定</h3>
-    <div class="field-group">
-      <label>Apps Script Web App 網址</label>
-      <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
-    </div>
-    <div class="field-group">
-      <label>驗證密碼 (SECRET_TOKEN)</label>
-      <input type="password" id="gasTokenInput" placeholder="輸入 GAS 設定的密碼" />
+    <h3 class="modal-title">系統設定</h3>
+    <div class="modal-scroll-body">
+      <div class="settings-subtitle">照護對象管理</div>
+      <div class="cat-tag-list" id="catManageList"></div>
+      <div class="cat-add-row">
+        <input type="text" id="newCatInput" placeholder="輸入新貓咪名稱..." onkeydown="if(event.key === 'Enter'){ event.preventDefault(); addCatItem(); }" />
+        <button type="button" class="cat-add-btn" onclick="addCatItem()">+ 新增</button>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <div class="settings-subtitle">Google Sheet 連線設定</div>
+      <div class="field-group">
+        <label>Apps Script Web App 網址</label>
+        <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div class="field-group" style="margin-bottom: 4px;">
+        <label>驗證密碼 (SECRET_TOKEN)</label>
+        <input type="password" id="gasTokenInput" placeholder="輸入 GAS 設定的密碼" />
+      </div>
     </div>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeSettings()">取消</button>
@@ -672,10 +771,12 @@
 
 <script>
   // ==========================================
-  // 系統設定檔 (未來擴充貓咪或項目只需改這裡)
+  // 系統設定檔 (預設貓咪清單，可於右上角 ⚙️ 動態增減)
   // ==========================================
+  const DEFAULT_CATS = ["香菇"];
+  const CAT_LIST_KEY = "CAT_LIST";
+
   const CONFIG = {
-    cats: ["香菇"], // 未來養第二隻貓時，改成例如 ["香菇", "馬達"]
     categories: [
       {
         name: "刷牙",
@@ -762,6 +863,21 @@
       }
     ]
   };
+
+  // 讀取與儲存動態貓咪清單
+  function getCatList() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CAT_LIST_KEY));
+      if (Array.isArray(saved) && saved.length > 0) {
+        return saved;
+      }
+    } catch {}
+    return [...DEFAULT_CATS];
+  }
+
+  function saveCatList(list) {
+    localStorage.setItem(CAT_LIST_KEY, JSON.stringify(list));
+  }
 
   // ==========================================
   // 註冊 Service Worker (支援無網路秒開網頁)
@@ -877,14 +993,14 @@
         });
         const result = await response.json();
         if (result.status === "success") {
-          queue.shift(); // 移除已成功補傳的第一筆
+          queue.shift();
           saveOfflineQueue(queue);
           syncedCount++;
         } else {
-          break; // 若後端驗證錯誤則停止重試
+          break;
         }
       } catch (err) {
-        break; // 網路仍不穩，留待下次恢復連線再試
+        break;
       }
     }
 
@@ -893,14 +1009,12 @@
 
     if (syncedCount > 0) {
       showToast(`✅ 已自動補上傳 ${syncedCount} 筆離線紀錄！`);
-      // 若使用者正開著歷史紀錄視窗，自動刷新狀態
       if (document.getElementById("historyModal").classList.contains("show")) {
         openHistoryModal();
       }
     }
   }
 
-  // 監聽恢復連線與切換回前景事件，觸發自動補傳
   window.addEventListener("online", () => {
     updateStatusUI();
     syncOfflineQueue();
@@ -915,10 +1029,12 @@
   });
 
   // State
-  let selectedCat = CONFIG.cats[0];
+  let catList = getCatList();
+  let selectedCat = catList[0];
   let selectedCategory = CONFIG.categories[0];
   let selectedValue = "";
   let isCustomSelected = false;
+  let tempCatList = []; // 設定視窗暫存用
 
   // Init
   generatePawIcon();
@@ -931,7 +1047,7 @@
     renderCategories();
     selectCategory(CONFIG.categories[0]);
     updateStatusUI();
-    syncOfflineQueue(); // 開啟網頁時自動檢查是否有未上傳的離線紀錄
+    syncOfflineQueue();
   });
 
   function updateClock() {
@@ -949,9 +1065,14 @@
   }
 
   function renderCats() {
+    catList = getCatList();
+    if (!catList.includes(selectedCat)) {
+      selectedCat = catList[0];
+    }
+
     const container = document.getElementById("catContainer");
     container.innerHTML = "";
-    CONFIG.cats.forEach(cat => {
+    catList.forEach(cat => {
       const btn = document.createElement("div");
       btn.className = `pill-btn ${cat === selectedCat ? "active" : ""}`;
       btn.textContent = cat;
@@ -1092,11 +1213,11 @@
     const noteVal = document.getElementById("noteInput").value.trim() || "（無）";
 
     document.getElementById("confirmSummary").innerHTML = `
-      <div class="summary-row"><span class="summary-label">對象</span><span class="summary-val">${selectedCat}</span></div>
+      <div class="summary-row"><span class="summary-label">對象</span><span class="summary-val">${escapeHtml(selectedCat)}</span></div>
       <div class="summary-row"><span class="summary-label">日期</span><span class="summary-val">${formattedDate}</span></div>
-      <div class="summary-row"><span class="summary-label">照護項目</span><span class="summary-val">${selectedCategory.name}</span></div>
-      <div class="summary-row"><span class="summary-label">數值</span><span class="summary-val">${displayVal}</span></div>
-      <div class="summary-row"><span class="summary-label">備註</span><span class="summary-val">${noteVal}</span></div>
+      <div class="summary-row"><span class="summary-label">照護項目</span><span class="summary-val">${escapeHtml(selectedCategory.name)}</span></div>
+      <div class="summary-row"><span class="summary-label">數值</span><span class="summary-val">${escapeHtml(displayVal)}</span></div>
+      <div class="summary-row"><span class="summary-label">備註</span><span class="summary-val">${escapeHtml(noteVal)}</span></div>
     `;
 
     document.getElementById("confirmModal").classList.add("show");
@@ -1133,7 +1254,6 @@
       note: document.getElementById("noteInput").value.trim()
     };
 
-    // 若明確處於離線狀態（如電梯內無訊號），直接進入本機佇列
     if (!navigator.onLine) {
       enqueueRecord(recordData);
       closeConfirmModal();
@@ -1158,13 +1278,11 @@
         closeConfirmModal();
         resetFormAfterSubmit();
         showToast("✅ 已成功寫入 Google Sheet！");
-        // 順便把之前若有任何殘留的離線佇列一起補傳
         syncOfflineQueue(true);
       } else {
         showToast("❌ 失敗：" + result.message);
       }
     } catch (error) {
-      // 網路突然中斷（例如剛進電梯按送出），自動轉入本機待傳佇列
       enqueueRecord(recordData);
       closeConfirmModal();
       resetFormAfterSubmit();
@@ -1175,7 +1293,7 @@
     }
   }
 
-  // History Modal Logic (合併顯示「待上傳佇列」與「雲端最新紀錄」共 10 筆)
+  // History Modal Logic
   async function openHistoryModal() {
     const gasUrl = localStorage.getItem("CAT_GAS_URL");
     const gasToken = localStorage.getItem("CAT_GAS_TOKEN");
@@ -1189,12 +1307,10 @@
     const container = document.getElementById("historyContent");
     document.getElementById("historyModal").classList.add("show");
 
-    // 先取得本機尚未上傳的佇列（最新的排在最上面）
     const pendingList = getOfflineQueue()
       .map(item => ({ ...item, isPending: true }))
       .reverse();
 
-    // 若有網路，先嘗試觸發一次背景同步
     if (navigator.onLine && pendingList.length > 0 && !isSyncing) {
       syncOfflineQueue();
     }
@@ -1221,7 +1337,6 @@
       remoteRecords = JSON.parse(localStorage.getItem(CACHE_HISTORY_KEY) || "[]");
     }
 
-    // 合併「待上傳」與「已上傳」，截取最新 10 筆
     const combined = [...pendingList, ...remoteRecords].slice(0, 10);
 
     if (combined.length === 0) {
@@ -1274,7 +1389,7 @@
       .replace(/"/g, "&quot;");
   }
 
-  // Settings & Status Logic
+  // Settings & Cat Management Logic
   function handleStatusClick() {
     const hasConfig = localStorage.getItem("CAT_GAS_URL") && localStorage.getItem("CAT_GAS_TOKEN");
     if (!hasConfig) {
@@ -1289,9 +1404,63 @@
   }
 
   function openSettings() {
+    tempCatList = [...getCatList()];
+    renderCatManageList();
+    document.getElementById("newCatInput").value = "";
     document.getElementById("gasUrlInput").value = localStorage.getItem("CAT_GAS_URL") || "";
     document.getElementById("gasTokenInput").value = localStorage.getItem("CAT_GAS_TOKEN") || "";
     document.getElementById("settingsModal").classList.add("show");
+  }
+
+  function renderCatManageList() {
+    const container = document.getElementById("catManageList");
+    container.innerHTML = "";
+    const disableRemove = tempCatList.length <= 1;
+
+    tempCatList.forEach((name, idx) => {
+      const chip = document.createElement("div");
+      chip.className = "cat-manage-chip";
+
+      const label = document.createElement("span");
+      label.textContent = name;
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "cat-remove-btn";
+      removeBtn.textContent = "×";
+      removeBtn.disabled = disableRemove;
+      removeBtn.title = disableRemove ? "至少需保留一位照護對象" : `移除 ${name}`;
+      removeBtn.onclick = () => removeCatItem(idx);
+
+      chip.appendChild(label);
+      chip.appendChild(removeBtn);
+      container.appendChild(chip);
+    });
+  }
+
+  function addCatItem() {
+    const input = document.getElementById("newCatInput");
+    const name = input.value.trim();
+    if (!name) {
+      showToast("請輸入貓咪名稱");
+      return;
+    }
+    if (tempCatList.includes(name)) {
+      showToast("清單中已有相同名稱");
+      return;
+    }
+    tempCatList.push(name);
+    input.value = "";
+    renderCatManageList();
+  }
+
+  function removeCatItem(index) {
+    if (tempCatList.length <= 1) {
+      showToast("至少需保留一位照護對象");
+      return;
+    }
+    tempCatList.splice(index, 1);
+    renderCatManageList();
   }
 
   function closeSettings() {
@@ -1302,14 +1471,22 @@
     const url = document.getElementById("gasUrlInput").value.trim();
     const token = document.getElementById("gasTokenInput").value.trim();
     if (!url || !token) {
-      showToast("請完整填寫網址與密碼");
+      showToast("請完整填寫 Google Sheet 網址與密碼");
       return;
     }
+    if (tempCatList.length === 0) {
+      showToast("至少需保留一位照護對象");
+      return;
+    }
+
+    saveCatList(tempCatList);
+    renderCats();
+
     localStorage.setItem("CAT_GAS_URL", url);
     localStorage.setItem("CAT_GAS_TOKEN", token);
     closeSettings();
     updateStatusUI();
-    showToast("連線設定已儲存");
+    showToast("設定已儲存");
     syncOfflineQueue();
   }
 
