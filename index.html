@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="貓咪照護" />
+  <title>貓咪照護紀錄</title>
+  <style>
+    :root {
+      --bg-color: #F4F4F6;
+      --card-bg: #FFFFFF;
+      --text-main: #111111;
+      --text-sub: #76767A;
+      --border-color: #E2E2E6;
+      --active-bg: #111111;
+      --active-text: #FFFFFF;
+      --tag-bg: #F0F0F3;
+      --success-bg: #E6F7ED;
+      --success-text: #1E8E3E;
+      --warn-bg: #FEF3C7;
+      --warn-text: #B45309;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      padding-bottom: 100px;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 20px 16px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 20px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    .timestamp {
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--text-sub);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-connected {
+      background-color: var(--success-bg);
+      color: var(--success-text);
+    }
+
+    .status-disconnected {
+      background-color: var(--warn-bg);
+      color: var(--warn-text);
+      cursor: pointer;
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-sub);
+      font-size: 16px;
+    }
+
+    /* Section */
+    .section {
+      margin-bottom: 20px;
+    }
+
+    .section-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-sub);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Pill Grids */
+    .pill-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .pill-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .pill-btn {
+      background: var(--card-bg);
+      border: 1.5px solid var(--border-color);
+      border-radius: 24px;
+      padding: 12px 10px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+
+    .pill-btn.active {
+      background: var(--active-bg);
+      border-color: var(--active-bg);
+      color: var(--active-text);
+    }
+
+    /* Cards & Inputs */
+    .card {
+      background: var(--card-bg);
+      border: 1.5px solid var(--border-color);
+      border-radius: 20px;
+      padding: 14px 16px;
+    }
+
+    .date-input {
+      width: 100%;
+      border: none;
+      background: transparent;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-main);
+      outline: none;
+    }
+
+    .weight-wrapper {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .weight-input {
+      width: 80%;
+      border: none;
+      background: transparent;
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--text-main);
+      outline: none;
+    }
+
+    .weight-input::placeholder {
+      color: #C7C7CC;
+    }
+
+    .unit-label {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-sub);
+    }
+
+    .sub-pill-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .sub-pill {
+      background: var(--tag-bg);
+      border: 1.5px solid transparent;
+      border-radius: 20px;
+      padding: 8px 14px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .sub-pill.active {
+      background: var(--active-bg);
+      color: var(--active-text);
+    }
+
+    .custom-val-input {
+      width: 100%;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      font-size: 15px;
+      outline: none;
+    }
+
+    .note-input {
+      width: 100%;
+      border: none;
+      background: transparent;
+      font-size: 15px;
+      color: var(--text-main);
+      outline: none;
+      resize: none;
+      min-height: 44px;
+    }
+
+    .note-input::placeholder {
+      color: #AEAEB2;
+    }
+
+    .quick-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #F0F0F3;
+    }
+
+    .quick-tag {
+      background: var(--tag-bg);
+      color: var(--text-main);
+      border: none;
+      border-radius: 14px;
+      padding: 5px 11px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .quick-tag:active {
+      background: #DCDCE0;
+    }
+
+    /* Bottom Submit Bar */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(244, 244, 246, 0.9);
+      backdrop-filter: blur(10px);
+      padding: 12px 16px 24px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .submit-btn {
+      width: 100%;
+      max-width: 448px;
+      background: var(--active-bg);
+      color: var(--active-text);
+      border: none;
+      border-radius: 26px;
+      padding: 15px;
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .submit-btn:disabled {
+      background: #9E9EA4;
+      cursor: not-allowed;
+    }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .modal-overlay.show {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--card-bg);
+      width: 100%;
+      max-width: 380px;
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+    }
+
+    .modal-title {
+      margin: 0 0 16px;
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #F0F0F3;
+      font-size: 15px;
+    }
+
+    .summary-row:last-of-type {
+      border-bottom: none;
+    }
+
+    .summary-label {
+      color: var(--text-sub);
+    }
+
+    .summary-val {
+      font-weight: 600;
+      text-align: right;
+      max-width: 65%;
+      word-break: break-word;
+    }
+
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .btn-cancel {
+      background: var(--tag-bg);
+      color: var(--text-main);
+      border: none;
+      border-radius: 20px;
+      padding: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-confirm {
+      background: var(--active-bg);
+      color: var(--active-text);
+      border: none;
+      border-radius: 20px;
+      padding: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .field-group {
+      margin-bottom: 14px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 13px;
+      color: var(--text-sub);
+      margin-bottom: 6px;
+    }
+
+    .field-group input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      font-size: 14px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #111111;
+      color: #FFFFFF;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+      z-index: 200;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Header -->
+  <div class="header">
+    <div class="title-group">
+      <h1>貓咪照護</h1>
+      <div class="timestamp" id="currentTime">載入時間中...</div>
+    </div>
+    <div class="header-actions">
+      <div id="statusBadge" class="status-badge status-disconnected" onclick="openSettings()">
+        ● 未設定連線
+      </div>
+      <button class="icon-btn" onclick="openSettings()" title="連線設定">⚙️</button>
+    </div>
+  </div>
+
+  <!-- ① 對象 -->
+  <div class="section">
+    <div class="section-label">① 對象</div>
+    <div id="catContainer" class="pill-grid-2"></div>
+  </div>
+
+  <!-- ② 日期 -->
+  <div class="section">
+    <div class="section-label">② 日期</div>
+    <div class="card">
+      <input type="date" id="recordDate" class="date-input" />
+    </div>
+  </div>
+
+  <!-- ③ 照護項目 -->
+  <div class="section">
+    <div class="section-label">③ 照護項目</div>
+    <div id="categoryContainer" class="pill-grid-3"></div>
+  </div>
+
+  <!-- ④ 數值 (動態顯示) -->
+  <div class="section" id="valueSection" style="display: none;">
+    <div class="section-label" id="valueLabel">④ 數值</div>
+    <div class="card" id="valueCard"></div>
+  </div>
+
+  <!-- ⑤ 備註 -->
+  <div class="section">
+    <div class="section-label" id="noteLabel">④ 備註（可選）</div>
+    <div class="card">
+      <textarea id="noteInput" class="note-input" placeholder="輸入補充說明（可選）"></textarea>
+      <div class="quick-tags" id="quickTagsContainer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom Submit Button -->
+<div class="bottom-bar">
+  <button class="submit-btn" onclick="openConfirmModal()">
+    <span>✓</span> 送出紀錄
+  </button>
+</div>
+
+<!-- Confirmation Modal -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal-card">
+    <h3 class="modal-title">確認照護紀錄</h3>
+    <div id="confirmSummary"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeConfirmModal()">取消修改</button>
+      <button class="btn-confirm" id="finalSubmitBtn" onclick="submitData()">確認送出</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal-card">
+    <h3 class="modal-title">Google Sheet 連線設定</h3>
+    <div class="field-group">
+      <label>Apps Script Web App 網址</label>
+      <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+    </div>
+    <div class="field-group">
+      <label>驗證密碼 (SECRET_TOKEN)</label>
+      <input type="password" id="gasTokenInput" placeholder="輸入 GAS 設定的密碼" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeSettings()">取消</button>
+      <button class="btn-confirm" onclick="saveSettings()">儲存設定</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  // ==========================================
+  // 系統設定檔 (未來擴充貓咪或項目只需改這裡)
+  // ==========================================
+  const CONFIG = {
+    cats: ["香菇"], // 未來養第二隻貓時，改成例如 ["香菇", "五郎"]
+    categories: [
+      {
+        name: "刷牙",
+        type: "none",
+        tags: ["乖乖配合", "有點掙扎", "使用指套", "使用牙刷"],
+        placeholder: "例如：刷上下排牙齒、配合度佳"
+      },
+      {
+        name: "體重",
+        type: "number",
+        unit: "kg",
+        tags: ["飯前量", "飯後量", "食慾佳"],
+        placeholder: "例如：飯前測量、精神很好"
+      },
+      {
+        name: "體外驅蟲",
+        type: "select",
+        options: ["寵愛", "全能貓S", "一錠除", "心疥爽"],
+        allowCustom: true,
+        tags: ["滴後頸", "無不良反應"],
+        placeholder: "可補充滴藥時間或反應"
+      },
+      {
+        name: "體內驅蟲",
+        type: "select",
+        options: ["拜耳", "全能貓S", "寵愛Plus"],
+        allowCustom: true,
+        tags: ["混罐頭吃", "直接餵藥"],
+        placeholder: "可補充餵藥狀況"
+      },
+      {
+        name: "剪指甲",
+        type: "select",
+        options: ["前腳", "後腳", "四腳"],
+        allowCustom: false,
+        tags: ["順利完成", "分兩次剪", "給肉泥獎勵"],
+        placeholder: "例如：剪完有給獎勵"
+      },
+      {
+        name: "清耳朵",
+        type: "none",
+        tags: ["左右耳皆清", "耳垢少", "耳垢偏多"],
+        placeholder: "例如：使用清耳液擦拭"
+      },
+      {
+        name: "特殊飲食",
+        type: "select",
+        options: ["主食罐", "化毛膏", "益生菌", "離胺酸", "乳鐵蛋白", "貓草/貓薄荷"],
+        allowCustom: true,
+        tags: ["配藥", "吃1次", "吃2次", "吃3次", "每次約8~10g", "全吃光"],
+        placeholder: "例如：補充藥名、品牌或餵食狀況"
+      },
+      {
+        name: "疫苗",
+        type: "select",
+        options: ["三合一", "四合一", "五合一", "狂犬病"],
+        allowCustom: true,
+        tags: ["無過敏反應", "施打後嗜睡"],
+        placeholder: "例如：施打醫院名稱、下次施打提醒"
+      },
+      {
+        name: "就醫",
+        type: "select",
+        options: ["一般門診", "健檢/血檢", "結紮/手術", "回診"],
+        allowCustom: true,
+        tags: ["定期健檢", "拿藥回家"],
+        placeholder: "例如：醫院名稱、症狀與醫囑"
+      },
+      {
+        name: "洗澡",
+        type: "select",
+        options: ["居家水洗", "乾洗/擦澡", "送洗"],
+        allowCustom: false,
+        tags: ["吹乾順利", "局部清潔"],
+        placeholder: "例如：使用洗毛精品牌"
+      },
+      {
+        name: "換貓砂",
+        type: "select",
+        options: ["整盆換新", "刷洗砂盆"],
+        allowCustom: false,
+        tags: ["豆腐砂", "礦砂", "陽光曝曬消毒"],
+        placeholder: "例如：貓砂品牌或消耗速度"
+      }
+    ]
+  };
+
+  // State
+  let selectedCat = CONFIG.cats[0];
+  let selectedCategory = CONFIG.categories[0];
+  let selectedValue = "";
+  let isCustomSelected = false;
+
+  // Init
+  window.addEventListener("DOMContentLoaded", () => {
+    updateClock();
+    setInterval(updateClock, 30000);
+    setTodayDate();
+    renderCats();
+    renderCategories();
+    selectCategory(CONFIG.categories[0]);
+    checkConnectionStatus();
+  });
+
+  function updateClock() {
+    const now = new Date();
+    const str = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    document.getElementById("currentTime").textContent = `🕒 ${str}`;
+  }
+
+  function setTodayDate() {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    document.getElementById("recordDate").value = `${yyyy}-${mm}-${dd}`;
+  }
+
+  function renderCats() {
+    const container = document.getElementById("catContainer");
+    container.innerHTML = "";
+    CONFIG.cats.forEach(cat => {
+      const btn = document.createElement("div");
+      btn.className = `pill-btn ${cat === selectedCat ? "active" : ""}`;
+      btn.textContent = cat;
+      btn.onclick = () => {
+        selectedCat = cat;
+        renderCats();
+      };
+      container.appendChild(btn);
+    });
+  }
+
+  function renderCategories() {
+    const container = document.getElementById("categoryContainer");
+    container.innerHTML = "";
+    CONFIG.categories.forEach(catObj => {
+      const btn = document.createElement("div");
+      btn.className = `pill-btn ${catObj.name === selectedCategory.name ? "active" : ""}`;
+      btn.textContent = catObj.name;
+      btn.onclick = () => selectCategory(catObj);
+      container.appendChild(btn);
+    });
+  }
+
+  function selectCategory(catObj) {
+    selectedCategory = catObj;
+    selectedValue = "";
+    isCustomSelected = false;
+    renderCategories();
+
+    const valueSection = document.getElementById("valueSection");
+    const valueCard = document.getElementById("valueCard");
+    const valueLabel = document.getElementById("valueLabel");
+    const noteLabel = document.getElementById("noteLabel");
+    const noteInput = document.getElementById("noteInput");
+
+    noteInput.placeholder = catObj.placeholder || "輸入補充說明（可選）";
+
+    if (catObj.type === "none") {
+      valueSection.style.display = "none";
+      noteLabel.textContent = "④ 備註（可選）";
+    } else if (catObj.type === "number") {
+      valueSection.style.display = "block";
+      valueLabel.textContent = `④ 數值（${catObj.unit}）`;
+      noteLabel.textContent = "⑤ 備註（可選）";
+      valueCard.innerHTML = `
+        <div class="weight-wrapper">
+          <input type="number" id="numberValueInput" class="weight-input" step="0.01" min="0" inputmode="decimal" placeholder="0.00" oninput="selectedValue = this.value" />
+          <span class="unit-label">${catObj.unit}</span>
+        </div>
+      `;
+    } else if (catObj.type === "select") {
+      valueSection.style.display = "block";
+      valueLabel.textContent = "④ 選擇項目 / 品牌";
+      noteLabel.textContent = "⑤ 備註（可選）";
+      renderSelectOptions(catObj);
+    }
+
+    renderQuickTags(catObj.tags || []);
+  }
+
+  function renderSelectOptions(catObj) {
+    const valueCard = document.getElementById("valueCard");
+    let html = `<div class="sub-pill-wrap">`;
+    catObj.options.forEach(opt => {
+      const isActive = (!isCustomSelected && selectedValue === opt) ? "active" : "";
+      html += `<div class="sub-pill ${isActive}" onclick="chooseOption('${opt}')">${opt}</div>`;
+    });
+    if (catObj.allowCustom) {
+      html += `<div class="sub-pill ${isCustomSelected ? "active" : ""}" onclick="chooseCustom()">+ 自訂</div>`;
+    }
+    html += `</div>`;
+
+    if (isCustomSelected) {
+      html += `<input type="text" id="customOptionInput" class="custom-val-input" placeholder="請輸入自訂名稱..." value="${selectedValue}" oninput="selectedValue = this.value" />`;
+    }
+    valueCard.innerHTML = html;
+
+    if (isCustomSelected) {
+      setTimeout(() => document.getElementById("customOptionInput")?.focus(), 50);
+    }
+  }
+
+  function chooseOption(opt) {
+    isCustomSelected = false;
+    selectedValue = opt;
+    renderSelectOptions(selectedCategory);
+  }
+
+  function chooseCustom() {
+    isCustomSelected = true;
+    selectedValue = "";
+    renderSelectOptions(selectedCategory);
+  }
+
+  function renderQuickTags(tags) {
+    const container = document.getElementById("quickTagsContainer");
+    if (!tags.length) {
+      container.style.display = "none";
+      return;
+    }
+    container.style.display = "flex";
+    container.innerHTML = "";
+    tags.forEach(tag => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "quick-tag";
+      btn.textContent = tag;
+      btn.onclick = () => {
+        const noteEl = document.getElementById("noteInput");
+        noteEl.value = noteEl.value ? `${noteEl.value}、${tag}` : tag;
+      };
+      container.appendChild(btn);
+    });
+  }
+
+  // Confirm Modal Logic
+  function openConfirmModal() {
+    const dateVal = document.getElementById("recordDate").value;
+    if (!dateVal) {
+      showToast("請選擇日期");
+      return;
+    }
+
+    if (selectedCategory.type === "number" && (!selectedValue || Number(selectedValue) <= 0)) {
+      showToast("請輸入有效的體重數值");
+      return;
+    }
+
+    if (selectedCategory.type === "select" && !selectedValue.trim()) {
+      showToast("請選擇或輸入一個項目");
+      return;
+    }
+
+    const formattedDate = dateVal.replace(/-/g, "/");
+    const displayVal = selectedCategory.type === "number"
+      ? `${selectedValue} ${selectedCategory.unit}`
+      : (selectedValue.trim() || "（無）");
+    const noteVal = document.getElementById("noteInput").value.trim() || "（無）";
+
+    document.getElementById("confirmSummary").innerHTML = `
+      <div class="summary-row"><span class="summary-label">對象</span><span class="summary-val">${selectedCat}</span></div>
+      <div class="summary-row"><span class="summary-label">日期</span><span class="summary-val">${formattedDate}</span></div>
+      <div class="summary-row"><span class="summary-label">照護項目</span><span class="summary-val">${selectedCategory.name}</span></div>
+      <div class="summary-row"><span class="summary-label">數值</span><span class="summary-val">${displayVal}</span></div>
+      <div class="summary-row"><span class="summary-label">備註</span><span class="summary-val">${noteVal}</span></div>
+    `;
+
+    document.getElementById("confirmModal").classList.add("show");
+  }
+
+  function closeConfirmModal() {
+    document.getElementById("confirmModal").classList.remove("show");
+  }
+
+  async function submitData() {
+    const gasUrl = localStorage.getItem("CAT_GAS_URL");
+    const gasToken = localStorage.getItem("CAT_GAS_TOKEN");
+
+    if (!gasUrl || !gasToken) {
+      closeConfirmModal();
+      showToast("請先完成右上角 ⚙️ 連線設定");
+      openSettings();
+      return;
+    }
+
+    const btn = document.getElementById("finalSubmitBtn");
+    btn.disabled = true;
+    btn.textContent = "傳送中...";
+
+    const formattedDate = document.getElementById("recordDate").value.replace(/-/g, "/");
+    const payload = {
+      token: gasToken,
+      date: formattedDate,
+      target: selectedCat,
+      category: selectedCategory.name,
+      value: selectedValue.trim(),
+      note: document.getElementById("noteInput").value.trim()
+    };
+
+    try {
+      const response = await fetch(gasUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const result = await response.json();
+      if (result.status === "success") {
+        closeConfirmModal();
+        showToast("✅ 已成功寫入 Google Sheet！");
+        selectedValue = "";
+        isCustomSelected = false;
+        document.getElementById("noteInput").value = "";
+        selectCategory(selectedCategory);
+      } else {
+        showToast("❌ 失敗：" + result.message);
+      }
+    } catch (error) {
+      showToast("❌ 網路或網址錯誤，請檢查設定");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "確認送出";
+    }
+  }
+
+  // Settings Modal Logic
+  function openSettings() {
+    document.getElementById("gasUrlInput").value = localStorage.getItem("CAT_GAS_URL") || "";
+    document.getElementById("gasTokenInput").value = localStorage.getItem("CAT_GAS_TOKEN") || "";
+    document.getElementById("settingsModal").classList.add("show");
+  }
+
+  function closeSettings() {
+    document.getElementById("settingsModal").classList.remove("show");
+  }
+
+  function saveSettings() {
+    const url = document.getElementById("gasUrlInput").value.trim();
+    const token = document.getElementById("gasTokenInput").value.trim();
+    if (!url || !token) {
+      showToast("請完整填寫網址與密碼");
+      return;
+    }
+    localStorage.setItem("CAT_GAS_URL", url);
+    localStorage.setItem("CAT_GAS_TOKEN", token);
+    closeSettings();
+    checkConnectionStatus();
+    showToast("連線設定已儲存");
+  }
+
+  function checkConnectionStatus() {
+    const badge = document.getElementById("statusBadge");
+    const hasConfig = localStorage.getItem("CAT_GAS_URL") && localStorage.getItem("CAT_GAS_TOKEN");
+    if (hasConfig) {
+      badge.className = "status-badge status-connected";
+      badge.textContent = "● 已設定連線";
+    } else {
+      badge.className = "status-badge status-disconnected";
+      badge.textContent = "● 點此設定連線";
+    }
+  }
+
+  function showToast(msg) {
+    const toast = document.getElementById("toast");
+    toast.textContent = msg;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 2600);
+  }
+</script>
+
+</body>
+</html>
