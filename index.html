@@ -448,6 +448,7 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 4px;
+      gap: 8px;
     }
 
     .history-date {
@@ -461,8 +462,10 @@
       font-weight: 600;
       background: var(--active-bg);
       color: var(--active-text);
-      padding: 2px 9px;
+      padding: 3px 10px;
       border-radius: 12px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .history-main {
@@ -619,7 +622,7 @@
   // 系統設定檔 (未來擴充貓咪或項目只需改這裡)
   // ==========================================
   const CONFIG = {
-    cats: ["香菇"], // 未來養第二隻貓時，改成例如 ["香菇", "馬達"]
+    cats: ["香菇"], // 未來養第二隻貓時，改成例如 ["香菇", "五郎"]
     categories: [
       {
         name: "刷牙",
@@ -717,13 +720,11 @@
     canvas.height = size;
     const ctx = canvas.getContext("2d");
 
-    // 淺灰白底色 (iOS 主畫面圖示不支援透明，需填滿實色)
     ctx.fillStyle = "#F4F4F6";
     ctx.fillRect(0, 0, size, size);
 
     ctx.fillStyle = "#111111";
 
-    // 繪製四個趾頭肉球
     const drawToe = (cx, cy, rx, ry, angleDeg) => {
       ctx.save();
       ctx.translate(cx, cy);
@@ -734,12 +735,11 @@
       ctx.restore();
     };
 
-    drawToe(43, 83, 13.5, 19.5, -24); // 最左趾
-    drawToe(72, 57, 14.5, 21.5, -9);  // 中左趾
-    drawToe(108, 57, 14.5, 21.5, 9);  // 中右趾
-    drawToe(137, 83, 13.5, 19.5, 24); // 最右趾
+    drawToe(43, 83, 13.5, 19.5, -24);
+    drawToe(72, 57, 14.5, 21.5, -9);
+    drawToe(108, 57, 14.5, 21.5, 9);
+    drawToe(137, 83, 13.5, 19.5, 24);
 
-    // 繪製下方三葉圓潤大掌墊
     ctx.beginPath();
     ctx.moveTo(90, 84);
     ctx.bezierCurveTo(106, 84, 110, 99, 121, 108);
@@ -1031,6 +1031,10 @@
       }
 
       container.innerHTML = result.records.map(r => {
+        const parsedDate = new Date(r.date);
+        const cleanDate = !isNaN(parsedDate)
+          ? `${parsedDate.getFullYear()}/${String(parsedDate.getMonth() + 1).padStart(2, '0')}/${String(parsedDate.getDate()).padStart(2, '0')}`
+          : r.date;
         const valDisplay = r.value
           ? (r.category === "體重" && !r.value.endsWith("kg") ? ` · ${r.value} kg` : ` · ${r.value}`)
           : "";
@@ -1038,7 +1042,7 @@
         return `
           <div class="history-item">
             <div class="history-top">
-              <span class="history-date">${escapeHtml(r.date)}</span>
+              <span class="history-date">${escapeHtml(cleanDate)}</span>
               <span class="history-cat-badge">${escapeHtml(r.target)}</span>
             </div>
             <div class="history-main">${escapeHtml(r.category)}${escapeHtml(valDisplay)}</div>
