@@ -6,6 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="貓咪照護" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="" />
+  <link id="faviconIcon" rel="icon" type="image/png" href="" />
   <title>貓咪照護紀錄</title>
   <style>
     :root {
@@ -104,8 +106,13 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      color: var(--text-sub);
+      color: var(--text-main);
       font-size: 16px;
+      padding: 0;
+    }
+
+    .icon-btn:active {
+      background: var(--tag-bg);
     }
 
     /* Section */
@@ -324,17 +331,21 @@
     .modal-card {
       background: var(--card-bg);
       width: 100%;
-      max-width: 380px;
+      max-width: 400px;
       border-radius: 24px;
       padding: 22px;
       box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
     }
 
     .modal-title {
-      margin: 0 0 16px;
+      margin: 0 0 14px;
       font-size: 18px;
       font-weight: 700;
       text-align: center;
+      flex-shrink: 0;
     }
 
     .summary-row {
@@ -364,10 +375,17 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-top: 20px;
+      margin-top: 18px;
+      flex-shrink: 0;
+    }
+
+    .modal-actions-single {
+      margin-top: 16px;
+      flex-shrink: 0;
     }
 
     .btn-cancel {
+      width: 100%;
       background: var(--tag-bg);
       color: var(--text-main);
       border: none;
@@ -379,6 +397,7 @@
     }
 
     .btn-confirm {
+      width: 100%;
       background: var(--active-bg);
       color: var(--active-text);
       border: none;
@@ -405,6 +424,64 @@
       padding: 10px 12px;
       border: 1px solid var(--border-color);
       border-radius: 12px;
+      font-size: 14px;
+    }
+
+    /* History List */
+    .history-list {
+      overflow-y: auto;
+      flex: 1;
+      padding-right: 2px;
+    }
+
+    .history-item {
+      padding: 12px 0;
+      border-bottom: 1px solid #F0F0F3;
+    }
+
+    .history-item:last-child {
+      border-bottom: none;
+    }
+
+    .history-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .history-date {
+      font-size: 13px;
+      color: var(--text-sub);
+      font-weight: 500;
+    }
+
+    .history-cat-badge {
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--active-bg);
+      color: var(--active-text);
+      padding: 2px 9px;
+      border-radius: 12px;
+    }
+
+    .history-main {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .history-note {
+      font-size: 13px;
+      color: var(--text-sub);
+      margin-top: 3px;
+      line-height: 1.4;
+    }
+
+    .history-empty {
+      text-align: center;
+      color: var(--text-sub);
+      padding: 32px 0;
       font-size: 14px;
     }
 
@@ -444,6 +521,7 @@
       <div id="statusBadge" class="status-badge status-disconnected" onclick="openSettings()">
         ● 未設定連線
       </div>
+      <button class="icon-btn" onclick="openHistoryModal()" title="最近 10 筆紀錄">🕒</button>
       <button class="icon-btn" onclick="openSettings()" title="連線設定">⚙️</button>
     </div>
   </div>
@@ -503,6 +581,17 @@
   </div>
 </div>
 
+<!-- History Modal -->
+<div class="modal-overlay" id="historyModal" onclick="if(event.target === this) closeHistoryModal()">
+  <div class="modal-card">
+    <h3 class="modal-title">最近 10 筆照護紀錄</h3>
+    <div id="historyContent" class="history-list"></div>
+    <div class="modal-actions-single">
+      <button class="btn-cancel" onclick="closeHistoryModal()">關閉</button>
+    </div>
+  </div>
+</div>
+
 <!-- Settings Modal -->
 <div class="modal-overlay" id="settingsModal">
   <div class="modal-card">
@@ -530,7 +619,7 @@
   // 系統設定檔 (未來擴充貓咪或項目只需改這裡)
   // ==========================================
   const CONFIG = {
-    cats: ["香菇"], // 未來養第二隻貓時，改成例如 ["香菇", "五郎"]
+    cats: ["香菇"], // 未來養第二隻貓時，改成例如 ["香菇", "馬達"]
     categories: [
       {
         name: "刷牙",
@@ -618,6 +707,55 @@
     ]
   };
 
+  // ==========================================
+  // 繪製客製化極簡黑白貓掌 Icon (供 Safari 加入主畫面使用)
+  // ==========================================
+  function generatePawIcon() {
+    const size = 180;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+
+    // 淺灰白底色 (iOS 主畫面圖示不支援透明，需填滿實色)
+    ctx.fillStyle = "#F4F4F6";
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.fillStyle = "#111111";
+
+    // 繪製四個趾頭肉球
+    const drawToe = (cx, cy, rx, ry, angleDeg) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((angleDeg * Math.PI) / 180);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    drawToe(43, 83, 13.5, 19.5, -24); // 最左趾
+    drawToe(72, 57, 14.5, 21.5, -9);  // 中左趾
+    drawToe(108, 57, 14.5, 21.5, 9);  // 中右趾
+    drawToe(137, 83, 13.5, 19.5, 24); // 最右趾
+
+    // 繪製下方三葉圓潤大掌墊
+    ctx.beginPath();
+    ctx.moveTo(90, 84);
+    ctx.bezierCurveTo(106, 84, 110, 99, 121, 108);
+    ctx.bezierCurveTo(134, 118, 132, 137, 116, 141);
+    ctx.bezierCurveTo(104, 144, 98, 136, 90, 136);
+    ctx.bezierCurveTo(82, 136, 76, 144, 64, 141);
+    ctx.bezierCurveTo(48, 137, 46, 118, 59, 108);
+    ctx.bezierCurveTo(70, 99, 74, 84, 90, 84);
+    ctx.closePath();
+    ctx.fill();
+
+    const dataUrl = canvas.toDataURL("image/png");
+    document.getElementById("appleTouchIcon").href = dataUrl;
+    document.getElementById("faviconIcon").href = dataUrl;
+  }
+
   // State
   let selectedCat = CONFIG.cats[0];
   let selectedCategory = CONFIG.categories[0];
@@ -625,6 +763,8 @@
   let isCustomSelected = false;
 
   // Init
+  generatePawIcon();
+
   window.addEventListener("DOMContentLoaded", () => {
     updateClock();
     setInterval(updateClock, 30000);
@@ -858,6 +998,69 @@
       btn.disabled = false;
       btn.textContent = "確認送出";
     }
+  }
+
+  // History Modal Logic
+  async function openHistoryModal() {
+    const gasUrl = localStorage.getItem("CAT_GAS_URL");
+    const gasToken = localStorage.getItem("CAT_GAS_TOKEN");
+
+    if (!gasUrl || !gasToken) {
+      showToast("請先完成右上角 ⚙️ 連線設定");
+      openSettings();
+      return;
+    }
+
+    const container = document.getElementById("historyContent");
+    container.innerHTML = `<div class="history-empty">讀取最新紀錄中...</div>`;
+    document.getElementById("historyModal").classList.add("show");
+
+    try {
+      const url = `${gasUrl}?action=history&token=${encodeURIComponent(gasToken)}`;
+      const response = await fetch(url);
+      const result = await response.json();
+
+      if (result.status !== "success") {
+        container.innerHTML = `<div class="history-empty">❌ ${escapeHtml(result.message)}</div>`;
+        return;
+      }
+
+      if (!result.records || result.records.length === 0) {
+        container.innerHTML = `<div class="history-empty">目前還沒有任何紀錄</div>`;
+        return;
+      }
+
+      container.innerHTML = result.records.map(r => {
+        const valDisplay = r.value
+          ? (r.category === "體重" && !r.value.endsWith("kg") ? ` · ${r.value} kg` : ` · ${r.value}`)
+          : "";
+        const noteHtml = r.note ? `<div class="history-note">${escapeHtml(r.note)}</div>` : "";
+        return `
+          <div class="history-item">
+            <div class="history-top">
+              <span class="history-date">${escapeHtml(r.date)}</span>
+              <span class="history-cat-badge">${escapeHtml(r.target)}</span>
+            </div>
+            <div class="history-main">${escapeHtml(r.category)}${escapeHtml(valDisplay)}</div>
+            ${noteHtml}
+          </div>
+        `;
+      }).join("");
+    } catch (err) {
+      container.innerHTML = `<div class="history-empty">❌ 讀取失敗，請確認 GAS 是否已發布為新版本</div>`;
+    }
+  }
+
+  function closeHistoryModal() {
+    document.getElementById("historyModal").classList.remove("show");
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   // Settings Modal Logic
