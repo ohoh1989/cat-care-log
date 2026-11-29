@@ -83,11 +83,18 @@
       display: flex;
       align-items: center;
       gap: 5px;
+      white-space: nowrap;
     }
 
     .status-connected {
       background-color: var(--success-bg);
       color: var(--success-text);
+    }
+
+    .status-pending {
+      background-color: var(--warn-bg);
+      color: var(--warn-text);
+      cursor: pointer;
     }
 
     .status-disconnected {
@@ -109,10 +116,24 @@
       color: var(--text-main);
       font-size: 16px;
       padding: 0;
+      position: relative;
+      flex-shrink: 0;
     }
 
     .icon-btn:active {
       background: var(--tag-bg);
+    }
+
+    .badge-dot {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 10px;
+      height: 10px;
+      background: #D97706;
+      border-radius: 50%;
+      border: 2px solid #FFFFFF;
+      display: none;
     }
 
     /* Section */
@@ -457,6 +478,23 @@
       font-weight: 500;
     }
 
+    .history-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .pending-badge {
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      padding: 3px 8px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+
     .history-cat-badge {
       font-size: 12px;
       font-weight: 600;
@@ -488,6 +526,16 @@
       font-size: 14px;
     }
 
+    .offline-notice {
+      font-size: 12px;
+      color: var(--warn-text);
+      background: var(--warn-bg);
+      padding: 8px 12px;
+      border-radius: 12px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+
     /* Toast */
     .toast {
       position: fixed;
@@ -504,6 +552,8 @@
       pointer-events: none;
       transition: opacity 0.25s;
       z-index: 200;
+      max-width: 90%;
+      text-align: center;
     }
 
     .toast.show {
@@ -521,10 +571,13 @@
       <div class="timestamp" id="currentTime">載入時間中...</div>
     </div>
     <div class="header-actions">
-      <div id="statusBadge" class="status-badge status-disconnected" onclick="openSettings()">
+      <div id="statusBadge" class="status-badge status-disconnected" onclick="handleStatusClick()">
         ● 未設定連線
       </div>
-      <button class="icon-btn" onclick="openHistoryModal()" title="最近 10 筆紀錄">🕒</button>
+      <button class="icon-btn" onclick="openHistoryModal()" title="最近 10 筆紀錄">
+        🕒
+        <span class="badge-dot" id="historyPendingDot"></span>
+      </button>
       <button class="icon-btn" onclick="openSettings()" title="連線設定">⚙️</button>
     </div>
   </div>
@@ -622,7 +675,7 @@
   // 系統設定檔 (未來擴充貓咪或項目只需改這裡)
   // ==========================================
   const CONFIG = {
-    cats: ["香菇"], // 未來養第二隻貓時，改成例如 ["香菇", "五郎"]
+    cats: ["香菇"], // 未來養第二隻貓時，改成例如 ["香菇", "馬達"]
     categories: [
       {
         name: "刷牙",
@@ -711,7 +764,16 @@
   };
 
   // ==========================================
-  // 繪製客製化極簡黑白貓掌 Icon (供 Safari 加入主畫面使用)
+  // 註冊 Service Worker (支援無網路秒開網頁)
+  // ==========================================
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+
+  // ==========================================
+  // 繪製客製化極簡黑白貓掌 Icon
   // ==========================================
   function generatePawIcon() {
     const size = 180;
@@ -722,7 +784,6 @@
 
     ctx.fillStyle = "#F4F4F6";
     ctx.fillRect(0, 0, size, size);
-
     ctx.fillStyle = "#111111";
 
     const drawToe = (cx, cy, rx, ry, angleDeg) => {
@@ -756,6 +817,103 @@
     document.getElementById("faviconIcon").href = dataUrl;
   }
 
+  // ==========================================
+  // 離線佇列管理 (Offline Queue)
+  // ==========================================
+  const QUEUE_KEY = "CAT_OFFLINE_QUEUE";
+  const CACHE_HISTORY_KEY = "CAT_CACHED_HISTORY";
+  let isSyncing = false;
+
+  function getOfflineQueue() {
+    try {
+      return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  }
+
+  function saveOfflineQueue(queue) {
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+    updateStatusUI();
+  }
+
+  function enqueueRecord(payload) {
+    const queue = getOfflineQueue();
+    queue.push({
+      ...payload,
+      queuedAt: Date.now()
+    });
+    saveOfflineQueue(queue);
+  }
+
+  async function syncOfflineQueue(silent = false) {
+    if (isSyncing || !navigator.onLine) return;
+
+    const gasUrl = localStorage.getItem("CAT_GAS_URL");
+    const gasToken = localStorage.getItem("CAT_GAS_TOKEN");
+    if (!gasUrl || !gasToken) return;
+
+    let queue = getOfflineQueue();
+    if (queue.length === 0) return;
+
+    isSyncing = true;
+    updateStatusUI();
+    let syncedCount = 0;
+
+    while (queue.length > 0 && navigator.onLine) {
+      const item = queue[0];
+      try {
+        const response = await fetch(gasUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            token: gasToken,
+            date: item.date,
+            target: item.target,
+            category: item.category,
+            value: item.value,
+            note: item.note
+          })
+        });
+        const result = await response.json();
+        if (result.status === "success") {
+          queue.shift(); // 移除已成功補傳的第一筆
+          saveOfflineQueue(queue);
+          syncedCount++;
+        } else {
+          break; // 若後端驗證錯誤則停止重試
+        }
+      } catch (err) {
+        break; // 網路仍不穩，留待下次恢復連線再試
+      }
+    }
+
+    isSyncing = false;
+    updateStatusUI();
+
+    if (syncedCount > 0) {
+      showToast(`✅ 已自動補上傳 ${syncedCount} 筆離線紀錄！`);
+      // 若使用者正開著歷史紀錄視窗，自動刷新狀態
+      if (document.getElementById("historyModal").classList.contains("show")) {
+        openHistoryModal();
+      }
+    }
+  }
+
+  // 監聽恢復連線與切換回前景事件，觸發自動補傳
+  window.addEventListener("online", () => {
+    updateStatusUI();
+    syncOfflineQueue();
+  });
+  window.addEventListener("offline", () => {
+    updateStatusUI();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      syncOfflineQueue();
+    }
+  });
+
   // State
   let selectedCat = CONFIG.cats[0];
   let selectedCategory = CONFIG.categories[0];
@@ -772,7 +930,8 @@
     renderCats();
     renderCategories();
     selectCategory(CONFIG.categories[0]);
-    checkConnectionStatus();
+    updateStatusUI();
+    syncOfflineQueue(); // 開啟網頁時自動檢查是否有未上傳的離線紀錄
   });
 
   function updateClock() {
@@ -947,6 +1106,13 @@
     document.getElementById("confirmModal").classList.remove("show");
   }
 
+  function resetFormAfterSubmit() {
+    selectedValue = "";
+    isCustomSelected = false;
+    document.getElementById("noteInput").value = "";
+    selectCategory(selectedCategory);
+  }
+
   async function submitData() {
     const gasUrl = localStorage.getItem("CAT_GAS_URL");
     const gasToken = localStorage.getItem("CAT_GAS_TOKEN");
@@ -958,13 +1124,8 @@
       return;
     }
 
-    const btn = document.getElementById("finalSubmitBtn");
-    btn.disabled = true;
-    btn.textContent = "傳送中...";
-
     const formattedDate = document.getElementById("recordDate").value.replace(/-/g, "/");
-    const payload = {
-      token: gasToken,
+    const recordData = {
       date: formattedDate,
       target: selectedCat,
       category: selectedCategory.name,
@@ -972,35 +1133,49 @@
       note: document.getElementById("noteInput").value.trim()
     };
 
+    // 若明確處於離線狀態（如電梯內無訊號），直接進入本機佇列
+    if (!navigator.onLine) {
+      enqueueRecord(recordData);
+      closeConfirmModal();
+      resetFormAfterSubmit();
+      showToast("📦 目前無網路，已暫存本機待恢復連線自動上傳");
+      return;
+    }
+
+    const btn = document.getElementById("finalSubmitBtn");
+    btn.disabled = true;
+    btn.textContent = "傳送中...";
+
     try {
       const response = await fetch(gasUrl, {
         method: "POST",
-        headers: {
-          "Content-Type": "text/plain;charset=utf-8"
-        },
-        body: JSON.stringify(payload)
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ token: gasToken, ...recordData })
       });
 
       const result = await response.json();
       if (result.status === "success") {
         closeConfirmModal();
+        resetFormAfterSubmit();
         showToast("✅ 已成功寫入 Google Sheet！");
-        selectedValue = "";
-        isCustomSelected = false;
-        document.getElementById("noteInput").value = "";
-        selectCategory(selectedCategory);
+        // 順便把之前若有任何殘留的離線佇列一起補傳
+        syncOfflineQueue(true);
       } else {
         showToast("❌ 失敗：" + result.message);
       }
     } catch (error) {
-      showToast("❌ 網路或網址錯誤，請檢查設定");
+      // 網路突然中斷（例如剛進電梯按送出），自動轉入本機待傳佇列
+      enqueueRecord(recordData);
+      closeConfirmModal();
+      resetFormAfterSubmit();
+      showToast("📦 網路中斷，已暫存本機待恢復連線自動上傳");
     } finally {
       btn.disabled = false;
       btn.textContent = "確認送出";
     }
   }
 
-  // History Modal Logic
+  // History Modal Logic (合併顯示「待上傳佇列」與「雲端最新紀錄」共 10 筆)
   async function openHistoryModal() {
     const gasUrl = localStorage.getItem("CAT_GAS_URL");
     const gasToken = localStorage.getItem("CAT_GAS_TOKEN");
@@ -1012,47 +1187,79 @@
     }
 
     const container = document.getElementById("historyContent");
-    container.innerHTML = `<div class="history-empty">讀取最新紀錄中...</div>`;
     document.getElementById("historyModal").classList.add("show");
 
-    try {
-      const url = `${gasUrl}?action=history&token=${encodeURIComponent(gasToken)}`;
-      const response = await fetch(url);
-      const result = await response.json();
+    // 先取得本機尚未上傳的佇列（最新的排在最上面）
+    const pendingList = getOfflineQueue()
+      .map(item => ({ ...item, isPending: true }))
+      .reverse();
 
-      if (result.status !== "success") {
-        container.innerHTML = `<div class="history-empty">❌ ${escapeHtml(result.message)}</div>`;
-        return;
+    // 若有網路，先嘗試觸發一次背景同步
+    if (navigator.onLine && pendingList.length > 0 && !isSyncing) {
+      syncOfflineQueue();
+    }
+
+    let remoteRecords = [];
+    let isOfflineFallback = false;
+
+    if (navigator.onLine) {
+      container.innerHTML = `<div class="history-empty">讀取最新紀錄中...</div>`;
+      try {
+        const url = `${gasUrl}?action=history&token=${encodeURIComponent(gasToken)}`;
+        const response = await fetch(url);
+        const result = await response.json();
+        if (result.status === "success" && Array.isArray(result.records)) {
+          remoteRecords = result.records;
+          localStorage.setItem(CACHE_HISTORY_KEY, JSON.stringify(remoteRecords));
+        }
+      } catch (err) {
+        isOfflineFallback = true;
+        remoteRecords = JSON.parse(localStorage.getItem(CACHE_HISTORY_KEY) || "[]");
       }
+    } else {
+      isOfflineFallback = true;
+      remoteRecords = JSON.parse(localStorage.getItem(CACHE_HISTORY_KEY) || "[]");
+    }
 
-      if (!result.records || result.records.length === 0) {
-        container.innerHTML = `<div class="history-empty">目前還沒有任何紀錄</div>`;
-        return;
-      }
+    // 合併「待上傳」與「已上傳」，截取最新 10 筆
+    const combined = [...pendingList, ...remoteRecords].slice(0, 10);
 
-      container.innerHTML = result.records.map(r => {
-        const parsedDate = new Date(r.date);
-        const cleanDate = !isNaN(parsedDate)
-          ? `${parsedDate.getFullYear()}/${String(parsedDate.getMonth() + 1).padStart(2, '0')}/${String(parsedDate.getDate()).padStart(2, '0')}`
-          : r.date;
-        const valDisplay = r.value
-          ? (r.category === "體重" && !r.value.endsWith("kg") ? ` · ${r.value} kg` : ` · ${r.value}`)
-          : "";
-        const noteHtml = r.note ? `<div class="history-note">${escapeHtml(r.note)}</div>` : "";
-        return `
-          <div class="history-item">
-            <div class="history-top">
-              <span class="history-date">${escapeHtml(cleanDate)}</span>
+    if (combined.length === 0) {
+      container.innerHTML = `<div class="history-empty">目前還沒有任何紀錄</div>`;
+      return;
+    }
+
+    const offlineBanner = isOfflineFallback
+      ? `<div class="offline-notice">目前為離線狀態，恢復網路後將自動補上傳待傳紀錄</div>`
+      : "";
+
+    const listHtml = combined.map(r => {
+      const parsedDate = new Date(r.date);
+      const cleanDate = !isNaN(parsedDate)
+        ? `${parsedDate.getFullYear()}/${String(parsedDate.getMonth() + 1).padStart(2, '0')}/${String(parsedDate.getDate()).padStart(2, '0')}`
+        : r.date;
+      const valDisplay = r.value
+        ? (r.category === "體重" && !r.value.endsWith("kg") ? ` · ${r.value} kg` : ` · ${r.value}`)
+        : "";
+      const noteHtml = r.note ? `<div class="history-note">${escapeHtml(r.note)}</div>` : "";
+      const pendingBadge = r.isPending ? `<span class="pending-badge">⏳ 待上傳</span>` : "";
+
+      return `
+        <div class="history-item">
+          <div class="history-top">
+            <span class="history-date">${escapeHtml(cleanDate)}</span>
+            <div class="history-badges">
+              ${pendingBadge}
               <span class="history-cat-badge">${escapeHtml(r.target)}</span>
             </div>
-            <div class="history-main">${escapeHtml(r.category)}${escapeHtml(valDisplay)}</div>
-            ${noteHtml}
           </div>
-        `;
-      }).join("");
-    } catch (err) {
-      container.innerHTML = `<div class="history-empty">❌ 讀取失敗，請確認 GAS 是否已發布為新版本</div>`;
-    }
+          <div class="history-main">${escapeHtml(r.category)}${escapeHtml(valDisplay)}</div>
+          ${noteHtml}
+        </div>
+      `;
+    }).join("");
+
+    container.innerHTML = offlineBanner + listHtml;
   }
 
   function closeHistoryModal() {
@@ -1067,7 +1274,20 @@
       .replace(/"/g, "&quot;");
   }
 
-  // Settings Modal Logic
+  // Settings & Status Logic
+  function handleStatusClick() {
+    const hasConfig = localStorage.getItem("CAT_GAS_URL") && localStorage.getItem("CAT_GAS_TOKEN");
+    if (!hasConfig) {
+      openSettings();
+    } else if (getOfflineQueue().length > 0) {
+      if (navigator.onLine) {
+        syncOfflineQueue();
+      } else {
+        openHistoryModal();
+      }
+    }
+  }
+
   function openSettings() {
     document.getElementById("gasUrlInput").value = localStorage.getItem("CAT_GAS_URL") || "";
     document.getElementById("gasTokenInput").value = localStorage.getItem("CAT_GAS_TOKEN") || "";
@@ -1088,19 +1308,37 @@
     localStorage.setItem("CAT_GAS_URL", url);
     localStorage.setItem("CAT_GAS_TOKEN", token);
     closeSettings();
-    checkConnectionStatus();
+    updateStatusUI();
     showToast("連線設定已儲存");
+    syncOfflineQueue();
   }
 
-  function checkConnectionStatus() {
+  function updateStatusUI() {
     const badge = document.getElementById("statusBadge");
+    const dot = document.getElementById("historyPendingDot");
     const hasConfig = localStorage.getItem("CAT_GAS_URL") && localStorage.getItem("CAT_GAS_TOKEN");
-    if (hasConfig) {
-      badge.className = "status-badge status-connected";
-      badge.textContent = "● 已設定連線";
-    } else {
+    const pendingCount = getOfflineQueue().length;
+
+    dot.style.display = pendingCount > 0 ? "block" : "none";
+
+    if (!hasConfig) {
       badge.className = "status-badge status-disconnected";
       badge.textContent = "● 點此設定連線";
+      return;
+    }
+
+    if (isSyncing) {
+      badge.className = "status-badge status-pending";
+      badge.textContent = "● 同步補傳中...";
+    } else if (pendingCount > 0) {
+      badge.className = "status-badge status-pending";
+      badge.textContent = `● 待上傳 (${pendingCount} 筆)`;
+    } else if (!navigator.onLine) {
+      badge.className = "status-badge status-pending";
+      badge.textContent = "● 離線模式";
+    } else {
+      badge.className = "status-badge status-connected";
+      badge.textContent = "● 已設定連線";
     }
   }
 
@@ -1108,7 +1346,7 @@
     const toast = document.getElementById("toast");
     toast.textContent = msg;
     toast.classList.add("show");
-    setTimeout(() => toast.classList.remove("show"), 2600);
+    setTimeout(() => toast.classList.remove("show"), 2800);
   }
 </script>
 
