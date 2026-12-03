@@ -183,7 +183,31 @@
       margin-bottom: 10px;
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 6px;
+    }
+
+    .clear-note-btn {
+      background: var(--tag-bg);
+      color: var(--text-sub);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 2px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .clear-note-btn.show {
+      display: inline-flex;
+    }
+
+    .clear-note-btn:active {
+      background: #DCDCE0;
+      color: var(--text-main);
     }
 
     /* Pill Grids */
@@ -807,9 +831,12 @@
 
   <!-- ⑤ 備註 -->
   <div class="section">
-    <div class="section-label" id="noteLabel">④ 備註（可選）</div>
+    <div class="section-label">
+      <span id="noteLabel">④ 備註（可選）</span>
+      <button type="button" id="clearNoteBtn" class="clear-note-btn" onclick="clearNote()">✕ 清除</button>
+    </div>
     <div class="card">
-      <textarea id="noteInput" class="note-input" placeholder="輸入補充說明（可選）"></textarea>
+      <textarea id="noteInput" class="note-input" placeholder="輸入補充說明（可選）" oninput="updateClearNoteBtn()"></textarea>
       <div class="quick-tags" id="quickTagsContainer"></div>
     </div>
   </div>
@@ -1326,9 +1353,27 @@
       btn.onclick = () => {
         const noteEl = document.getElementById("noteInput");
         noteEl.value = noteEl.value ? `${noteEl.value}、${tag}` : tag;
+        updateClearNoteBtn();
       };
       container.appendChild(btn);
     });
+  }
+
+  function updateClearNoteBtn() {
+    const noteEl = document.getElementById("noteInput");
+    const clearBtn = document.getElementById("clearNoteBtn");
+    if (noteEl.value.length > 0) {
+      clearBtn.classList.add("show");
+    } else {
+      clearBtn.classList.remove("show");
+    }
+  }
+
+  function clearNote() {
+    const noteEl = document.getElementById("noteInput");
+    noteEl.value = "";
+    updateClearNoteBtn();
+    noteEl.focus();
   }
 
   // ==========================================
@@ -1370,6 +1415,7 @@
     selectCategory(matchedCatObj, record.value || "");
 
     document.getElementById("noteInput").value = record.note || "";
+    updateClearNoteBtn();
 
     document.getElementById("editBannerText").textContent = `✏️ 正在編輯第 ${record.rowNumber} 列（${cleanDate} ${record.target}）`;
     document.getElementById("editBanner").classList.add("show");
@@ -1387,6 +1433,7 @@
     selectedValue = "";
     isCustomSelected = false;
     document.getElementById("noteInput").value = "";
+    updateClearNoteBtn();
     selectCategory(CONFIG.categories[0]);
     if (!silent) {
       showToast("已取消編輯");
@@ -1440,6 +1487,7 @@
     selectedValue = "";
     isCustomSelected = false;
     document.getElementById("noteInput").value = "";
+    updateClearNoteBtn();
     selectCategory(selectedCategory);
   }
 
