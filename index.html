@@ -23,6 +23,8 @@
       --success-text: #1E8E3E;
       --warn-bg: #FEF3C7;
       --warn-text: #B45309;
+      --danger-bg: #FEE2E2;
+      --danger-text: #DC2626;
     }
 
     * {
@@ -134,6 +136,39 @@
       border-radius: 50%;
       border: 2px solid #FFFFFF;
       display: none;
+    }
+
+    /* Edit Mode Banner */
+    .edit-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border: 1px solid #FDE68A;
+      border-radius: 16px;
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      font-weight: 600;
+      gap: 8px;
+    }
+
+    .edit-banner.show {
+      display: flex;
+    }
+
+    .edit-cancel-btn {
+      background: #FFFFFF;
+      color: var(--warn-text);
+      border: 1px solid #FCD34D;
+      border-radius: 12px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     /* Section */
@@ -435,6 +470,32 @@
       cursor: pointer;
     }
 
+    .btn-danger {
+      width: 100%;
+      background: var(--danger-text);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 20px;
+      padding: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-danger:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .delete-preview-box {
+      background: var(--tag-bg);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-main);
+    }
+
     .settings-divider {
       height: 1px;
       background: #EBEBEF;
@@ -593,6 +654,18 @@
       flex-shrink: 0;
     }
 
+    .history-body-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .history-info {
+      flex: 1;
+      min-width: 0;
+    }
+
     .history-main {
       font-size: 15px;
       font-weight: 600;
@@ -604,6 +677,37 @@
       color: var(--text-sub);
       margin-top: 3px;
       line-height: 1.4;
+      word-break: break-word;
+    }
+
+    .history-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .mini-action-btn {
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
+      color: var(--text-main);
+      border-radius: 10px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .mini-action-btn:active {
+      background: var(--tag-bg);
+    }
+
+    .mini-action-btn.delete {
+      color: var(--danger-text);
+      border-color: #FECACA;
+      background: #FFF5F5;
     }
 
     .history-empty {
@@ -669,6 +773,12 @@
     </div>
   </div>
 
+  <!-- Edit Mode Banner -->
+  <div class="edit-banner" id="editBanner">
+    <span id="editBannerText">✏️ 正在編輯第 2 列紀錄</span>
+    <button type="button" class="edit-cancel-btn" onclick="cancelEditMode()">取消編輯</button>
+  </div>
+
   <!-- ① 對象 -->
   <div class="section">
     <div class="section-label">① 對象</div>
@@ -707,7 +817,7 @@
 
 <!-- Bottom Submit Button -->
 <div class="bottom-bar">
-  <button class="submit-btn" onclick="openConfirmModal()">
+  <button class="submit-btn" id="mainSubmitBtn" onclick="openConfirmModal()">
     <span>✓</span> 送出紀錄
   </button>
 </div>
@@ -715,11 +825,23 @@
 <!-- Confirmation Modal -->
 <div class="modal-overlay" id="confirmModal">
   <div class="modal-card">
-    <h3 class="modal-title">確認照護紀錄</h3>
+    <h3 class="modal-title" id="confirmModalTitle">確認照護紀錄</h3>
     <div id="confirmSummary"></div>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeConfirmModal()">取消修改</button>
       <button class="btn-confirm" id="finalSubmitBtn" onclick="submitData()">確認送出</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-overlay" id="deleteConfirmModal">
+  <div class="modal-card">
+    <h3 class="modal-title">確定刪除此筆紀錄？</h3>
+    <div id="deletePreview" class="delete-preview-box"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeDeleteModal()">取消</button>
+      <button class="btn-danger" id="confirmDeleteBtn" onclick="executeDelete()">確認刪除</button>
     </div>
   </div>
 </div>
@@ -983,6 +1105,7 @@
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
+            action: "create",
             token: gasToken,
             date: item.date,
             target: item.target,
@@ -1036,6 +1159,11 @@
   let isCustomSelected = false;
   let tempCatList = []; // 設定視窗暫存用
 
+  // Edit & Delete State
+  let editingRecord = null; // { rowNumber, original: { date, target, category, value, note } }
+  let historyRecordsCache = [];
+  let pendingDeleteRecord = null;
+
   // Init
   generatePawIcon();
 
@@ -1062,6 +1190,14 @@
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const dd = String(now.getDate()).padStart(2, '0');
     document.getElementById("recordDate").value = `${yyyy}-${mm}-${dd}`;
+  }
+
+  function formatCleanDate(rawDate) {
+    const parsedDate = new Date(rawDate);
+    if (!isNaN(parsedDate.getTime())) {
+      return `${parsedDate.getFullYear()}/${String(parsedDate.getMonth() + 1).padStart(2, '0')}/${String(parsedDate.getDate()).padStart(2, '0')}`;
+    }
+    return String(rawDate || "").replace(/-/g, "/");
   }
 
   function renderCats() {
@@ -1096,10 +1232,17 @@
     });
   }
 
-  function selectCategory(catObj) {
+  function selectCategory(catObj, presetValue = "") {
     selectedCategory = catObj;
-    selectedValue = "";
+    selectedValue = presetValue;
     isCustomSelected = false;
+
+    if (catObj.type === "select" && presetValue) {
+      if (!catObj.options.includes(presetValue) && catObj.allowCustom) {
+        isCustomSelected = true;
+      }
+    }
+
     renderCategories();
 
     const valueSection = document.getElementById("valueSection");
@@ -1119,7 +1262,7 @@
       noteLabel.textContent = "⑤ 備註（可選）";
       valueCard.innerHTML = `
         <div class="weight-wrapper">
-          <input type="number" id="numberValueInput" class="weight-input" step="0.01" min="0" inputmode="decimal" placeholder="0.00" oninput="selectedValue = this.value" />
+          <input type="number" id="numberValueInput" class="weight-input" step="0.01" min="0" inputmode="decimal" placeholder="0.00" value="${escapeHtml(selectedValue)}" oninput="selectedValue = this.value" />
           <span class="unit-label">${catObj.unit}</span>
         </div>
       `;
@@ -1146,7 +1289,7 @@
     html += `</div>`;
 
     if (isCustomSelected) {
-      html += `<input type="text" id="customOptionInput" class="custom-val-input" placeholder="請輸入自訂名稱..." value="${selectedValue}" oninput="selectedValue = this.value" />`;
+      html += `<input type="text" id="customOptionInput" class="custom-val-input" placeholder="請輸入自訂名稱..." value="${escapeHtml(selectedValue)}" oninput="selectedValue = this.value" />`;
     }
     valueCard.innerHTML = html;
 
@@ -1188,6 +1331,68 @@
     });
   }
 
+  // ==========================================
+  // 編輯模式控制 (Edit Mode)
+  // ==========================================
+  function startEditRecord(index) {
+    const record = historyRecordsCache[index];
+    if (!record || !record.rowNumber) return;
+
+    if (!navigator.onLine) {
+      showToast("離線狀態下無法編輯雲端資料");
+      return;
+    }
+
+    const cleanDate = formatCleanDate(record.date);
+
+    editingRecord = {
+      rowNumber: record.rowNumber,
+      original: {
+        date: cleanDate,
+        target: record.target,
+        category: record.category,
+        value: record.value,
+        note: record.note
+      }
+    };
+
+    const currentCats = getCatList();
+    if (record.target && !currentCats.includes(record.target)) {
+      currentCats.push(record.target);
+      saveCatList(currentCats);
+    }
+    selectedCat = record.target || currentCats[0];
+    renderCats();
+
+    document.getElementById("recordDate").value = cleanDate.replace(/\//g, "-");
+
+    const matchedCatObj = CONFIG.categories.find(c => c.name === record.category) || CONFIG.categories[0];
+    selectCategory(matchedCatObj, record.value || "");
+
+    document.getElementById("noteInput").value = record.note || "";
+
+    document.getElementById("editBannerText").textContent = `✏️ 正在編輯第 ${record.rowNumber} 列（${cleanDate} ${record.target}）`;
+    document.getElementById("editBanner").classList.add("show");
+    document.getElementById("mainSubmitBtn").innerHTML = `<span>✓</span> 儲存修改`;
+
+    closeHistoryModal();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelEditMode(silent = false) {
+    editingRecord = null;
+    document.getElementById("editBanner").classList.remove("show");
+    document.getElementById("mainSubmitBtn").innerHTML = `<span>✓</span> 送出紀錄`;
+    setTodayDate();
+    selectedValue = "";
+    isCustomSelected = false;
+    document.getElementById("noteInput").value = "";
+    selectCategory(CONFIG.categories[0]);
+    if (!silent) {
+      showToast("已取消編輯");
+    }
+  }
+
   // Confirm Modal Logic
   function openConfirmModal() {
     const dateVal = document.getElementById("recordDate").value;
@@ -1211,6 +1416,10 @@
       ? `${selectedValue} ${selectedCategory.unit}`
       : (selectedValue.trim() || "（無）");
     const noteVal = document.getElementById("noteInput").value.trim() || "（無）";
+
+    document.getElementById("confirmModalTitle").textContent = editingRecord
+      ? `確認修改第 ${editingRecord.rowNumber} 列紀錄`
+      : "確認照護紀錄";
 
     document.getElementById("confirmSummary").innerHTML = `
       <div class="summary-row"><span class="summary-label">對象</span><span class="summary-val">${escapeHtml(selectedCat)}</span></div>
@@ -1254,7 +1463,13 @@
       note: document.getElementById("noteInput").value.trim()
     };
 
-    if (!navigator.onLine) {
+    if (editingRecord && !navigator.onLine) {
+      closeConfirmModal();
+      showToast("❌ 編輯雲端資料需在有網路連線時執行");
+      return;
+    }
+
+    if (!editingRecord && !navigator.onLine) {
       enqueueRecord(recordData);
       closeConfirmModal();
       resetFormAfterSubmit();
@@ -1264,32 +1479,149 @@
 
     const btn = document.getElementById("finalSubmitBtn");
     btn.disabled = true;
-    btn.textContent = "傳送中...";
+    btn.textContent = editingRecord ? "更新中..." : "傳送中...";
+
+    const requestBody = editingRecord
+      ? {
+          action: "update",
+          token: gasToken,
+          rowNumber: editingRecord.rowNumber,
+          original: editingRecord.original,
+          ...recordData
+        }
+      : {
+          action: "create",
+          token: gasToken,
+          ...recordData
+        };
 
     try {
       const response = await fetch(gasUrl, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ token: gasToken, ...recordData })
+        body: JSON.stringify(requestBody)
       });
 
       const result = await response.json();
       if (result.status === "success") {
         closeConfirmModal();
-        resetFormAfterSubmit();
-        showToast("✅ 已成功寫入 Google Sheet！");
-        syncOfflineQueue(true);
+        if (editingRecord) {
+          cancelEditMode(true);
+          showToast("✅ 已成功更新該筆紀錄！");
+        } else {
+          resetFormAfterSubmit();
+          showToast("✅ 已成功寫入 Google Sheet！");
+          syncOfflineQueue(true);
+        }
       } else {
         showToast("❌ 失敗：" + result.message);
       }
     } catch (error) {
-      enqueueRecord(recordData);
-      closeConfirmModal();
-      resetFormAfterSubmit();
-      showToast("📦 網路中斷，已暫存本機待恢復連線自動上傳");
+      if (editingRecord) {
+        showToast("❌ 更新失敗，請檢查網路連線");
+      } else {
+        enqueueRecord(recordData);
+        closeConfirmModal();
+        resetFormAfterSubmit();
+        showToast("📦 網路中斷，已暫存本機待恢復連線自動上傳");
+      }
     } finally {
       btn.disabled = false;
       btn.textContent = "確認送出";
+    }
+  }
+
+  // ==========================================
+  // 刪除確認與執行 (Delete Record)
+  // ==========================================
+  function promptDeleteRecord(index) {
+    const record = historyRecordsCache[index];
+    if (!record) return;
+
+    if (!record.isPending && !navigator.onLine) {
+      showToast("離線狀態下無法刪除雲端資料");
+      return;
+    }
+
+    pendingDeleteRecord = record;
+    const cleanDate = formatCleanDate(record.date);
+    const valStr = record.value
+      ? (record.category === "體重" && !record.value.endsWith("kg") ? ` · ${record.value} kg` : ` · ${record.value}`)
+      : "";
+    const noteStr = record.note ? `<br><span style="color: var(--text-sub); font-size: 13px;">備註：${escapeHtml(record.note)}</span>` : "";
+    const rowHint = record.isPending
+      ? `<span style="color: var(--warn-text); font-size: 12px;">（尚未上傳的本機暫存項目）</span>`
+      : `<span style="color: var(--text-sub); font-size: 12px;">（試算表第 ${record.rowNumber} 列，刪除後下方列將自動遞補）</span>`;
+
+    document.getElementById("deletePreview").innerHTML = `
+      <strong>${escapeHtml(cleanDate)} · ${escapeHtml(record.target)}</strong><br>
+      ${escapeHtml(record.category)}${escapeHtml(valStr)}
+      ${noteStr}<br>
+      ${rowHint}
+    `;
+
+    document.getElementById("deleteConfirmModal").classList.add("show");
+  }
+
+  function closeDeleteModal() {
+    pendingDeleteRecord = null;
+    document.getElementById("deleteConfirmModal").classList.remove("show");
+  }
+
+  async function executeDelete() {
+    if (!pendingDeleteRecord) return;
+
+    if (pendingDeleteRecord.isPending) {
+      const queue = getOfflineQueue().filter(item => item.queuedAt !== pendingDeleteRecord.queuedAt);
+      saveOfflineQueue(queue);
+      closeDeleteModal();
+      showToast("已移除該筆待上傳紀錄");
+      openHistoryModal();
+      return;
+    }
+
+    const gasUrl = localStorage.getItem("CAT_GAS_URL");
+    const gasToken = localStorage.getItem("CAT_GAS_TOKEN");
+    const btn = document.getElementById("confirmDeleteBtn");
+    btn.disabled = true;
+    btn.textContent = "刪除中...";
+
+    const cleanDate = formatCleanDate(pendingDeleteRecord.date);
+
+    try {
+      const response = await fetch(gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "delete",
+          token: gasToken,
+          rowNumber: pendingDeleteRecord.rowNumber,
+          original: {
+            date: cleanDate,
+            target: pendingDeleteRecord.target,
+            category: pendingDeleteRecord.category,
+            value: pendingDeleteRecord.value,
+            note: pendingDeleteRecord.note
+          }
+        })
+      });
+
+      const result = await response.json();
+      if (result.status === "success") {
+        if (editingRecord && editingRecord.rowNumber === pendingDeleteRecord.rowNumber) {
+          cancelEditMode(true);
+        }
+        closeDeleteModal();
+        showToast("🗑️ 已刪除紀錄並自動遞補");
+        openHistoryModal();
+      } else {
+        showToast("❌ 刪除失敗：" + result.message);
+      }
+    } catch (err) {
+      showToast("❌ 網路錯誤，無法刪除");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "確認刪除";
     }
   }
 
@@ -1337,9 +1669,9 @@
       remoteRecords = JSON.parse(localStorage.getItem(CACHE_HISTORY_KEY) || "[]");
     }
 
-    const combined = [...pendingList, ...remoteRecords].slice(0, 10);
+    historyRecordsCache = [...pendingList, ...remoteRecords].slice(0, 10);
 
-    if (combined.length === 0) {
+    if (historyRecordsCache.length === 0) {
       container.innerHTML = `<div class="history-empty">目前還沒有任何紀錄</div>`;
       return;
     }
@@ -1348,16 +1680,29 @@
       ? `<div class="offline-notice">目前為離線狀態，恢復網路後將自動補上傳待傳紀錄</div>`
       : "";
 
-    const listHtml = combined.map(r => {
-      const parsedDate = new Date(r.date);
-      const cleanDate = !isNaN(parsedDate)
-        ? `${parsedDate.getFullYear()}/${String(parsedDate.getMonth() + 1).padStart(2, '0')}/${String(parsedDate.getDate()).padStart(2, '0')}`
-        : r.date;
+    const listHtml = historyRecordsCache.map((r, idx) => {
+      const cleanDate = formatCleanDate(r.date);
       const valDisplay = r.value
         ? (r.category === "體重" && !r.value.endsWith("kg") ? ` · ${r.value} kg` : ` · ${r.value}`)
         : "";
       const noteHtml = r.note ? `<div class="history-note">${escapeHtml(r.note)}</div>` : "";
       const pendingBadge = r.isPending ? `<span class="pending-badge">⏳ 待上傳</span>` : "";
+
+      let actionButtonsHtml = "";
+      if (r.isPending) {
+        actionButtonsHtml = `
+          <div class="history-item-actions">
+            <button type="button" class="mini-action-btn delete" onclick="promptDeleteRecord(${idx})">取消</button>
+          </div>
+        `;
+      } else if (r.rowNumber && !isOfflineFallback) {
+        actionButtonsHtml = `
+          <div class="history-item-actions">
+            <button type="button" class="mini-action-btn" onclick="startEditRecord(${idx})">編輯</button>
+            <button type="button" class="mini-action-btn delete" onclick="promptDeleteRecord(${idx})">刪除</button>
+          </div>
+        `;
+      }
 
       return `
         <div class="history-item">
@@ -1368,8 +1713,13 @@
               <span class="history-cat-badge">${escapeHtml(r.target)}</span>
             </div>
           </div>
-          <div class="history-main">${escapeHtml(r.category)}${escapeHtml(valDisplay)}</div>
-          ${noteHtml}
+          <div class="history-body-row">
+            <div class="history-info">
+              <div class="history-main">${escapeHtml(r.category)}${escapeHtml(valDisplay)}</div>
+              ${noteHtml}
+            </div>
+            ${actionButtonsHtml}
+          </div>
         </div>
       `;
     }).join("");

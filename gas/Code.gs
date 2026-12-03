@@ -19,7 +19,47 @@ function doPost(e) {
       return createJsonResponse({ status: "error", message: "找不到工作表：" + SHEET_NAME });
     }
 
-    // 3. 寫入資料 (對應欄位：日期 | 對象 | 照護項目 | 數值 | 備註)
+    const action = data.action || "create";
+    const tz = ss.getSpreadsheetTimeZone();
+
+    // 3A. 刪除指定列 (delete)
+    if (action === "delete") {
+      const rowNum = Number(data.rowNumber);
+      if (!rowNum || rowNum < 2 || rowNum > sheet.getLastRow()) {
+        return createJsonResponse({ status: "error", message: "找不到指定的資料列，請重新整理歷史紀錄" });
+      }
+
+      if (data.original && !verifyRowMatch(sheet, rowNum, data.original, tz)) {
+        return createJsonResponse({ status: "error", message: "資料內容已變動，請重新開啟歷史紀錄後再試" });
+      }
+
+      sheet.deleteRow(rowNum);
+      return createJsonResponse({ status: "success", message: "已刪除該筆紀錄" });
+    }
+
+    // 3B. 更新指定列 (update)
+    if (action === "update") {
+      const rowNum = Number(data.rowNumber);
+      if (!rowNum || rowNum < 2 || rowNum > sheet.getLastRow()) {
+        return createJsonResponse({ status: "error", message: "找不到指定的資料列，請重新整理歷史紀錄" });
+      }
+
+      if (data.original && !verifyRowMatch(sheet, rowNum, data.original, tz)) {
+        return createJsonResponse({ status: "error", message: "資料內容已變動，請重新開啟歷史紀錄後再試" });
+      }
+
+      sheet.getRange(rowNum, 1, 1, 5).setValues([[
+        data.date || "",
+        data.target || "",
+        data.category || "",
+        data.value || "",
+        data.note || ""
+      ]]);
+
+      return createJsonResponse({ status: "success", message: "已更新該筆紀錄" });
+    }
+
+    // 3C. 預設新增資料 (create)
     sheet.appendRow([
       data.date || "",
       data.target || "",
@@ -35,9 +75,44 @@ function doPost(e) {
   }
 }
 
+// 驗證目標列內容是否與前端送來的原始資料一致，防止併發誤刪/誤改
+function verifyRowMatch(sheet, rowNum, original, tz) {
+  const row = sheet.getRange(rowNum, 1, 1, 5).getValues()[0];
+  let dateStr = row[0];
+  if (dateStr instanceof Date) {
+    dateStr = Utilities.formatDate(dateStr, tz, "yyyy/MM/dd");
+  }
+  const current = {
+    date: normalizeDateStr(String(dateStr || "")),
+    target: String(row[1] || ""),
+    category: String(row[2] || ""),
+    value: String(row[3] || ""),
+    note: String(row[4] || "")
+  };
+
+  return (
+    current.date === normalizeDateStr(String(original.date || "")) &&
+    current.target === String(original.target || "") &&
+    current.category === String(original.category || "") &&
+    current.value === String(original.value || "") &&
+    current.note === String(original.note || "")
+  );
+}
+
+function normalizeDateStr(str) {
+  if (!str) return "";
+  const d = new Date(str);
+  if (!isNaN(d.getTime())) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}/${m}/${day}`;
+  }
+  return str.replace(/-/g, "/").trim();
+}
+
 function doGet(e) {
   try {
-    // 若帶有 action=history 參數，則回傳最新 10 筆資料
     if (e && e.parameter && e.parameter.action === "history") {
       if (e.parameter.token !== SECRET_TOKEN) {
         return createJsonResponse({ status: "error", message: "驗證失敗：Token 錯誤" });
@@ -59,12 +134,13 @@ function doGet(e) {
       const values = sheet.getRange(startRow, 1, numRows, 5).getValues();
       const tz = ss.getSpreadsheetTimeZone();
 
-      const records = values.map(row => {
+      const records = values.map((row, idx) => {
         let dateStr = row[0];
         if (dateStr instanceof Date) {
           dateStr = Utilities.formatDate(dateStr, tz, "yyyy/MM/dd");
         }
         return {
+          rowNumber: startRow + idx,
           date: String(dateStr || ""),
           target: String(row[1] || ""),
           category: String(row[2] || ""),
