@@ -235,12 +235,29 @@
       cursor: pointer;
       transition: all 0.15s ease;
       user-select: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
     }
 
     .pill-btn.active {
       background: var(--active-bg);
       border-color: var(--active-bg);
       color: var(--active-text);
+    }
+
+    .cat-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+
+    .pill-btn.active .cat-dot {
+      background-color: #FFFFFF !important;
+      opacity: 0.9;
     }
 
     /* Cards & Inputs */
@@ -441,6 +458,7 @@
     .summary-row {
       display: flex;
       justify-content: space-between;
+      align-items: center;
       padding: 10px 0;
       border-bottom: 1px solid #F0F0F3;
       font-size: 15px;
@@ -534,6 +552,12 @@
       font-size: 14px;
       font-weight: 700;
       color: var(--text-main);
+      margin-bottom: 4px;
+    }
+
+    .settings-hint {
+      font-size: 12px;
+      color: var(--text-sub);
       margin-bottom: 10px;
     }
 
@@ -568,13 +592,29 @@
     .cat-manage-chip {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       background: var(--tag-bg);
       color: var(--text-main);
-      padding: 6px 12px;
+      padding: 6px 10px 6px 8px;
       border-radius: 18px;
       font-size: 14px;
       font-weight: 600;
+    }
+
+    .color-swatch-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+      transition: transform 0.12s ease;
+    }
+
+    .color-swatch-btn:active {
+      transform: scale(0.9);
     }
 
     .cat-remove-btn {
@@ -600,6 +640,7 @@
 
     .cat-add-row {
       display: flex;
+      align-items: center;
       gap: 8px;
     }
 
@@ -610,6 +651,18 @@
       border-radius: 12px;
       font-size: 14px;
       outline: none;
+      min-width: 0;
+    }
+
+    .new-cat-color-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 0 0 1px var(--border-color);
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
     }
 
     .cat-add-btn {
@@ -617,11 +670,13 @@
       color: var(--active-text);
       border: none;
       border-radius: 12px;
-      padding: 0 16px;
+      padding: 0 14px;
+      height: 38px;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
     /* History List */
@@ -680,6 +735,7 @@
       border-radius: 12px;
       white-space: nowrap;
       flex-shrink: 0;
+      display: inline-block;
     }
 
     .history-body-row {
@@ -888,14 +944,16 @@
   </div>
 </div>
 
-<!-- Settings Modal (包含連線設定 + 對象管理) -->
+<!-- Settings Modal (包含連線設定 + 對象管理與配色) -->
 <div class="modal-overlay" id="settingsModal" onclick="if(event.target === this) closeSettings()">
   <div class="modal-card">
     <h3 class="modal-title">系統設定</h3>
     <div class="modal-scroll-body">
-      <div class="settings-subtitle">照護對象管理</div>
+      <div class="settings-subtitle">照護對象與專屬底色</div>
+      <div class="settings-hint">點擊名字左側圓點可切換標籤顏色</div>
       <div class="cat-tag-list" id="catManageList"></div>
       <div class="cat-add-row">
+        <button type="button" id="newCatColorBtn" class="new-cat-color-btn" onclick="cycleNewCatColor()" title="點擊切換新對象底色"></button>
         <input type="text" id="newCatInput" placeholder="輸入新貓咪名稱..." onkeydown="if(event.key === 'Enter'){ event.preventDefault(); addCatItem(); }" />
         <button type="button" class="cat-add-btn" onclick="addCatItem()">+ 新增</button>
       </div>
@@ -924,10 +982,23 @@
 
 <script>
   // ==========================================
-  // 系統設定檔 (預設貓咪清單，可於右上角 ⚙️ 動態增減)
+  // 系統設定檔 (預設貓咪清單 + 專屬色票，可於右上角 ⚙️ 動態增減與換色)
   // ==========================================
   const DEFAULT_CATS = ["香菇"];
   const CAT_LIST_KEY = "CAT_LIST";
+  const CAT_COLORS_KEY = "CAT_COLORS";
+
+  // 高對比白字專屬色票（第 1 隻到第 N 隻依序自動配發，亦可點擊切換）
+  const CAT_PALETTE = [
+    "#111111", // 1. 炭黑
+    "#9A3412", // 2. 暖焦糖棕
+    "#15803D", // 3. 森林綠
+    "#1D4ED8", // 4. 深海藍
+    "#7E22CE", // 5. 紫羅蘭
+    "#BE123C", // 6. 莓果紅
+    "#0F766E", // 7. 青黛藍
+    "#4D7C0F"  // 8. 橄欖綠
+  ];
 
   const CONFIG = {
     categories: [
@@ -1017,7 +1088,7 @@
     ]
   };
 
-  // 讀取與儲存動態貓咪清單
+  // 讀取與儲存動態貓咪清單及專屬底色
   function getCatList() {
     try {
       const saved = JSON.parse(localStorage.getItem(CAT_LIST_KEY));
@@ -1030,6 +1101,59 @@
 
   function saveCatList(list) {
     localStorage.setItem(CAT_LIST_KEY, JSON.stringify(list));
+  }
+
+  function getCatColorsMap() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CAT_COLORS_KEY));
+      if (saved && typeof saved === "object") {
+        return saved;
+      }
+    } catch {}
+    return {};
+  }
+
+  function saveCatColorsMap(map) {
+    localStorage.setItem(CAT_COLORS_KEY, JSON.stringify(map));
+  }
+
+  // 取得指定貓咪的底色（若有自訂則用自訂，否則依清單順序自動對應色票）
+  function getCatColor(name) {
+    const map = getCatColorsMap();
+    if (map[name]) return map[name];
+    const list = getCatList();
+    const idx = list.indexOf(name);
+    if (idx >= 0) {
+      return CAT_PALETTE[idx % CAT_PALETTE.length];
+    }
+    // 若是歷史紀錄中已移除的對象，依名稱字元穩定分配一色
+    let hash = 0;
+    for (let i = 0; i < String(name).length; i++) {
+      hash = String(name).charCodeAt(i) + ((hash << 5) - hash);
+    }
+    return CAT_PALETTE[Math.abs(hash) % CAT_PALETTE.length];
+  }
+
+  // 挑選尚未被使用的下一個色票
+  function getNextAvailableColor(usedColors) {
+    const unused = CAT_PALETTE.find(c => !usedColors.includes(c));
+    return unused || CAT_PALETTE[usedColors.length % CAT_PALETTE.length];
+  }
+
+  // 確保所有現存貓咪都已寫入顏色對應（相容舊版升級）
+  function ensureCatColorsInitialized() {
+    const list = getCatList();
+    const map = getCatColorsMap();
+    let changed = false;
+    list.forEach((name, idx) => {
+      if (!map[name]) {
+        map[name] = CAT_PALETTE[idx % CAT_PALETTE.length];
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveCatColorsMap(map);
+    }
   }
 
   // ==========================================
@@ -1183,12 +1307,14 @@
   });
 
   // State
+  ensureCatColorsInitialized();
   let catList = getCatList();
   let selectedCat = catList[0];
   let selectedCategory = CONFIG.categories[0];
   let selectedValue = "";
   let isCustomSelected = false;
-  let tempCatList = []; // 設定視窗暫存用
+  let tempCatItems = []; // 設定視窗暫存用：[{ name, color }]
+  let newCatColor = CAT_PALETTE[1];
 
   // Edit & Delete State
   let editingRecord = null; // { rowNumber, original: { date, target, category, value, note } }
@@ -1215,7 +1341,6 @@
     document.getElementById("currentTime").textContent = `🕒 ${str}`;
   }
 
-  // 設定預設日期時間為當下 (YYYY-MM-DDTHH:mm)
   function setNowDateTime() {
     const now = new Date();
     const yyyy = now.getFullYear();
@@ -1226,13 +1351,11 @@
     document.getElementById("recordDate").value = `${yyyy}-${mm}-${dd}T${hh}:${min}`;
   }
 
-  // 將 datetime-local 的值 (YYYY-MM-DDTHH:mm) 轉成儲存格式 (YYYY/MM/DD HH:mm)
   function formatInputDateTime(inputVal) {
     if (!inputVal) return "";
     return inputVal.replace("T", " ").replace(/-/g, "/");
   }
 
-  // 將資料庫格式 (YYYY/MM/DD 或 YYYY/MM/DD HH:mm) 轉成 datetime-local 格式 (YYYY-MM-DDTHH:mm)
   function toDateTimeLocalValue(displayStr) {
     const cleaned = formatCleanDateTime(displayStr);
     const match = cleaned.match(/^(\d{4})\/(\d{2})\/(\d{2})(?:\s+(\d{2}):(\d{2}))?/);
@@ -1244,7 +1367,6 @@
     return "";
   }
 
-  // 統一顯示格式：若有時間則 YYYY/MM/DD HH:mm，若僅有日期則 YYYY/MM/DD
   function formatCleanDateTime(rawDate) {
     const str = String(rawDate || "").replace(/-/g, "/").trim();
     const match = str.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{1,2}))?/);
@@ -1281,9 +1403,24 @@
     const container = document.getElementById("catContainer");
     container.innerHTML = "";
     catList.forEach(cat => {
+      const catColor = getCatColor(cat);
+      const isActive = cat === selectedCat;
       const btn = document.createElement("div");
-      btn.className = `pill-btn ${cat === selectedCat ? "active" : ""}`;
-      btn.textContent = cat;
+      btn.className = `pill-btn ${isActive ? "active" : ""}`;
+      if (isActive) {
+        btn.style.backgroundColor = catColor;
+        btn.style.borderColor = catColor;
+      }
+
+      const dot = document.createElement("span");
+      dot.className = "cat-dot";
+      dot.style.backgroundColor = catColor;
+
+      const text = document.createElement("span");
+      text.textContent = cat;
+
+      btn.appendChild(dot);
+      btn.appendChild(text);
       btn.onclick = () => {
         selectedCat = cat;
         renderCats();
@@ -1448,6 +1585,9 @@
 
     const currentCats = getCatList();
     if (record.target && !currentCats.includes(record.target)) {
+      const colorsMap = getCatColorsMap();
+      colorsMap[record.target] = getNextAvailableColor(Object.values(colorsMap));
+      saveCatColorsMap(colorsMap);
       currentCats.push(record.target);
       saveCatList(currentCats);
     }
@@ -1508,13 +1648,14 @@
       ? `${selectedValue} ${selectedCategory.unit}`
       : (selectedValue.trim() || "（無）");
     const noteVal = document.getElementById("noteInput").value.trim() || "（無）";
+    const catBg = getCatColor(selectedCat);
 
     document.getElementById("confirmModalTitle").textContent = editingRecord
       ? `確認修改第 ${editingRecord.rowNumber} 列紀錄`
       : "確認照護紀錄";
 
     document.getElementById("confirmSummary").innerHTML = `
-      <div class="summary-row"><span class="summary-label">對象</span><span class="summary-val">${escapeHtml(selectedCat)}</span></div>
+      <div class="summary-row"><span class="summary-label">對象</span><span class="summary-val"><span class="history-cat-badge" style="background-color: ${catBg};">${escapeHtml(selectedCat)}</span></span></div>
       <div class="summary-row"><span class="summary-label">日期時間</span><span class="summary-val">${formattedDateTime}</span></div>
       <div class="summary-row"><span class="summary-label">照護項目</span><span class="summary-val">${escapeHtml(selectedCategory.name)}</span></div>
       <div class="summary-row"><span class="summary-label">數值</span><span class="summary-val">${escapeHtml(displayVal)}</span></div>
@@ -1781,6 +1922,7 @@
         : "";
       const noteHtml = r.note ? `<div class="history-note">${escapeHtml(r.note)}</div>` : "";
       const pendingBadge = r.isPending ? `<span class="pending-badge">⏳ 待上傳</span>` : "";
+      const catBg = getCatColor(r.target);
 
       let actionButtonsHtml = "";
       if (r.isPending) {
@@ -1804,7 +1946,7 @@
             <span class="history-date">${escapeHtml(cleanDateTime)}</span>
             <div class="history-badges">
               ${pendingBadge}
-              <span class="history-cat-badge">${escapeHtml(r.target)}</span>
+              <span class="history-cat-badge" style="background-color: ${catBg};">${escapeHtml(r.target)}</span>
             </div>
           </div>
           <div class="history-body-row">
@@ -1833,7 +1975,7 @@
       .replace(/"/g, "&quot;");
   }
 
-  // Settings & Cat Management Logic
+  // Settings & Cat Management + Color Logic
   function handleStatusClick() {
     const hasConfig = localStorage.getItem("CAT_GAS_URL") && localStorage.getItem("CAT_GAS_TOKEN");
     if (!hasConfig) {
@@ -1848,7 +1990,13 @@
   }
 
   function openSettings() {
-    tempCatList = [...getCatList()];
+    const list = getCatList();
+    tempCatItems = list.map(name => ({
+      name,
+      color: getCatColor(name)
+    }));
+    newCatColor = getNextAvailableColor(tempCatItems.map(item => item.color));
+    updateNewCatColorBtn();
     renderCatManageList();
     document.getElementById("newCatInput").value = "";
     document.getElementById("gasUrlInput").value = localStorage.getItem("CAT_GAS_URL") || "";
@@ -1856,26 +2004,54 @@
     document.getElementById("settingsModal").classList.add("show");
   }
 
+  function updateNewCatColorBtn() {
+    const btn = document.getElementById("newCatColorBtn");
+    if (btn) {
+      btn.style.backgroundColor = newCatColor;
+    }
+  }
+
+  function cycleNewCatColor() {
+    const curIdx = CAT_PALETTE.indexOf(newCatColor);
+    newCatColor = CAT_PALETTE[(curIdx + 1) % CAT_PALETTE.length];
+    updateNewCatColorBtn();
+  }
+
+  function cycleExistingCatColor(index) {
+    const curColor = tempCatItems[index].color;
+    const curIdx = CAT_PALETTE.indexOf(curColor);
+    tempCatItems[index].color = CAT_PALETTE[(curIdx + 1) % CAT_PALETTE.length];
+    renderCatManageList();
+  }
+
   function renderCatManageList() {
     const container = document.getElementById("catManageList");
     container.innerHTML = "";
-    const disableRemove = tempCatList.length <= 1;
+    const disableRemove = tempCatItems.length <= 1;
 
-    tempCatList.forEach((name, idx) => {
+    tempCatItems.forEach((item, idx) => {
       const chip = document.createElement("div");
       chip.className = "cat-manage-chip";
 
+      const colorBtn = document.createElement("button");
+      colorBtn.type = "button";
+      colorBtn.className = "color-swatch-btn";
+      colorBtn.style.backgroundColor = item.color;
+      colorBtn.title = "點擊切換專屬底色";
+      colorBtn.onclick = () => cycleExistingCatColor(idx);
+
       const label = document.createElement("span");
-      label.textContent = name;
+      label.textContent = item.name;
 
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "cat-remove-btn";
       removeBtn.textContent = "×";
       removeBtn.disabled = disableRemove;
-      removeBtn.title = disableRemove ? "至少需保留一位照護對象" : `移除 ${name}`;
+      removeBtn.title = disableRemove ? "至少需保留一位照護對象" : `移除 ${item.name}`;
       removeBtn.onclick = () => removeCatItem(idx);
 
+      chip.appendChild(colorBtn);
       chip.appendChild(label);
       chip.appendChild(removeBtn);
       container.appendChild(chip);
@@ -1889,21 +2065,25 @@
       showToast("請輸入貓咪名稱");
       return;
     }
-    if (tempCatList.includes(name)) {
+    if (tempCatItems.some(item => item.name === name)) {
       showToast("清單中已有相同名稱");
       return;
     }
-    tempCatList.push(name);
+    tempCatItems.push({ name, color: newCatColor });
     input.value = "";
+    newCatColor = getNextAvailableColor(tempCatItems.map(item => item.color));
+    updateNewCatColorBtn();
     renderCatManageList();
   }
 
   function removeCatItem(index) {
-    if (tempCatList.length <= 1) {
+    if (tempCatItems.length <= 1) {
       showToast("至少需保留一位照護對象");
       return;
     }
-    tempCatList.splice(index, 1);
+    tempCatItems.splice(index, 1);
+    newCatColor = getNextAvailableColor(tempCatItems.map(item => item.color));
+    updateNewCatColorBtn();
     renderCatManageList();
   }
 
@@ -1918,12 +2098,19 @@
       showToast("請完整填寫 Google Sheet 網址與密碼");
       return;
     }
-    if (tempCatList.length === 0) {
+    if (tempCatItems.length === 0) {
       showToast("至少需保留一位照護對象");
       return;
     }
 
-    saveCatList(tempCatList);
+    const newList = tempCatItems.map(item => item.name);
+    const newColorsMap = { ...getCatColorsMap() };
+    tempCatItems.forEach(item => {
+      newColorsMap[item.name] = item.color;
+    });
+
+    saveCatList(newList);
+    saveCatColorsMap(newColorsMap);
     renderCats();
 
     localStorage.setItem("CAT_GAS_URL", url);
