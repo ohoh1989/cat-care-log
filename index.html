@@ -813,11 +813,11 @@
     <div id="catContainer" class="pill-grid-2"></div>
   </div>
 
-  <!-- ② 日期 -->
+  <!-- ② 日期時間 -->
   <div class="section">
-    <div class="section-label">② 日期</div>
+    <div class="section-label">② 日期時間</div>
     <div class="card">
-      <input type="date" id="recordDate" class="date-input" />
+      <input type="datetime-local" id="recordDate" class="date-input" />
     </div>
   </div>
 
@@ -979,7 +979,7 @@
         type: "select",
         options: ["主食罐", "化毛膏", "益生菌", "離胺酸", "乳鐵蛋白", "貓草/貓薄荷"],
         allowCustom: true,
-        tags: ["配藥", "吃1次", "吃2次", "吃3次", "每次約8~10g", "全吃光", "配主食罐"],
+        tags: ["配藥", "吃1次", "每次約8~10g", "全吃光", "配主食罐"],
         placeholder: "例如：補充藥名、品牌或餵食狀況"
       },
       {
@@ -1201,7 +1201,7 @@
   window.addEventListener("DOMContentLoaded", () => {
     updateClock();
     setInterval(updateClock, 30000);
-    setTodayDate();
+    setNowDateTime();
     renderCats();
     renderCategories();
     selectCategory(CONFIG.categories[0]);
@@ -1215,20 +1215,61 @@
     document.getElementById("currentTime").textContent = `🕒 ${str}`;
   }
 
-  function setTodayDate() {
+  // 設定預設日期時間為當下 (YYYY-MM-DDTHH:mm)
+  function setNowDateTime() {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const dd = String(now.getDate()).padStart(2, '0');
-    document.getElementById("recordDate").value = `${yyyy}-${mm}-${dd}`;
+    const hh = String(now.getHours()).padStart(2, '0');
+    const min = String(now.getMinutes()).padStart(2, '0');
+    document.getElementById("recordDate").value = `${yyyy}-${mm}-${dd}T${hh}:${min}`;
   }
 
-  function formatCleanDate(rawDate) {
+  // 將 datetime-local 的值 (YYYY-MM-DDTHH:mm) 轉成儲存格式 (YYYY/MM/DD HH:mm)
+  function formatInputDateTime(inputVal) {
+    if (!inputVal) return "";
+    return inputVal.replace("T", " ").replace(/-/g, "/");
+  }
+
+  // 將資料庫格式 (YYYY/MM/DD 或 YYYY/MM/DD HH:mm) 轉成 datetime-local 格式 (YYYY-MM-DDTHH:mm)
+  function toDateTimeLocalValue(displayStr) {
+    const cleaned = formatCleanDateTime(displayStr);
+    const match = cleaned.match(/^(\d{4})\/(\d{2})\/(\d{2})(?:\s+(\d{2}):(\d{2}))?/);
+    if (match) {
+      const hh = match[4] || "00";
+      const min = match[5] || "00";
+      return `${match[1]}-${match[2]}-${match[3]}T${hh}:${min}`;
+    }
+    return "";
+  }
+
+  // 統一顯示格式：若有時間則 YYYY/MM/DD HH:mm，若僅有日期則 YYYY/MM/DD
+  function formatCleanDateTime(rawDate) {
+    const str = String(rawDate || "").replace(/-/g, "/").trim();
+    const match = str.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{1,2}))?/);
+    if (match) {
+      const y = match[1];
+      const m = match[2].padStart(2, "0");
+      const d = match[3].padStart(2, "0");
+      if (match[4] !== undefined && match[5] !== undefined) {
+        const hh = match[4].padStart(2, "0");
+        const min = match[5].padStart(2, "0");
+        return `${y}/${m}/${d} ${hh}:${min}`;
+      }
+      return `${y}/${m}/${d}`;
+    }
+
     const parsedDate = new Date(rawDate);
     if (!isNaN(parsedDate.getTime())) {
-      return `${parsedDate.getFullYear()}/${String(parsedDate.getMonth() + 1).padStart(2, '0')}/${String(parsedDate.getDate()).padStart(2, '0')}`;
+      const y = parsedDate.getFullYear();
+      const m = String(parsedDate.getMonth() + 1).padStart(2, "0");
+      const d = String(parsedDate.getDate()).padStart(2, "0");
+      const hh = String(parsedDate.getHours()).padStart(2, "0");
+      const min = String(parsedDate.getMinutes()).padStart(2, "0");
+      return (hh === "00" && min === "00") ? `${y}/${m}/${d}` : `${y}/${m}/${d} ${hh}:${min}`;
     }
-    return String(rawDate || "").replace(/-/g, "/");
+    return str;
   }
 
   function renderCats() {
@@ -1392,12 +1433,12 @@
       return;
     }
 
-    const cleanDate = formatCleanDate(record.date);
+    const cleanDateTime = formatCleanDateTime(record.date);
 
     editingRecord = {
       rowNumber: record.rowNumber,
       original: {
-        date: cleanDate,
+        date: cleanDateTime,
         target: record.target,
         category: record.category,
         value: record.value,
@@ -1413,7 +1454,7 @@
     selectedCat = record.target || currentCats[0];
     renderCats();
 
-    document.getElementById("recordDate").value = cleanDate.replace(/\//g, "-");
+    document.getElementById("recordDate").value = toDateTimeLocalValue(cleanDateTime);
 
     const matchedCatObj = CONFIG.categories.find(c => c.name === record.category) || CONFIG.categories[0];
     selectCategory(matchedCatObj, record.value || "");
@@ -1421,7 +1462,7 @@
     document.getElementById("noteInput").value = record.note || "";
     updateClearNoteBtn();
 
-    document.getElementById("editBannerText").textContent = `✏️ 正在編輯第 ${record.rowNumber} 列（${cleanDate} ${record.target}）`;
+    document.getElementById("editBannerText").textContent = `✏️ 正在編輯第 ${record.rowNumber} 列（${cleanDateTime} ${record.target}）`;
     document.getElementById("editBanner").classList.add("show");
     document.getElementById("mainSubmitBtn").innerHTML = `<span>✓</span> 儲存修改`;
 
@@ -1433,7 +1474,7 @@
     editingRecord = null;
     document.getElementById("editBanner").classList.remove("show");
     document.getElementById("mainSubmitBtn").innerHTML = `<span>✓</span> 送出紀錄`;
-    setTodayDate();
+    setNowDateTime();
     selectedValue = "";
     isCustomSelected = false;
     document.getElementById("noteInput").value = "";
@@ -1448,7 +1489,7 @@
   function openConfirmModal() {
     const dateVal = document.getElementById("recordDate").value;
     if (!dateVal) {
-      showToast("請選擇日期");
+      showToast("請選擇日期時間");
       return;
     }
 
@@ -1462,7 +1503,7 @@
       return;
     }
 
-    const formattedDate = dateVal.replace(/-/g, "/");
+    const formattedDateTime = formatInputDateTime(dateVal);
     const displayVal = selectedCategory.type === "number"
       ? `${selectedValue} ${selectedCategory.unit}`
       : (selectedValue.trim() || "（無）");
@@ -1474,7 +1515,7 @@
 
     document.getElementById("confirmSummary").innerHTML = `
       <div class="summary-row"><span class="summary-label">對象</span><span class="summary-val">${escapeHtml(selectedCat)}</span></div>
-      <div class="summary-row"><span class="summary-label">日期</span><span class="summary-val">${formattedDate}</span></div>
+      <div class="summary-row"><span class="summary-label">日期時間</span><span class="summary-val">${formattedDateTime}</span></div>
       <div class="summary-row"><span class="summary-label">照護項目</span><span class="summary-val">${escapeHtml(selectedCategory.name)}</span></div>
       <div class="summary-row"><span class="summary-label">數值</span><span class="summary-val">${escapeHtml(displayVal)}</span></div>
       <div class="summary-row"><span class="summary-label">備註</span><span class="summary-val">${escapeHtml(noteVal)}</span></div>
@@ -1488,6 +1529,7 @@
   }
 
   function resetFormAfterSubmit() {
+    setNowDateTime();
     selectedValue = "";
     isCustomSelected = false;
     document.getElementById("noteInput").value = "";
@@ -1506,9 +1548,9 @@
       return;
     }
 
-    const formattedDate = document.getElementById("recordDate").value.replace(/-/g, "/");
+    const formattedDateTime = formatInputDateTime(document.getElementById("recordDate").value);
     const recordData = {
-      date: formattedDate,
+      date: formattedDateTime,
       target: selectedCat,
       category: selectedCategory.name,
       value: selectedValue.trim(),
@@ -1596,7 +1638,7 @@
     }
 
     pendingDeleteRecord = record;
-    const cleanDate = formatCleanDate(record.date);
+    const cleanDateTime = formatCleanDateTime(record.date);
     const valStr = record.value
       ? (record.category === "體重" && !record.value.endsWith("kg") ? ` · ${record.value} kg` : ` · ${record.value}`)
       : "";
@@ -1606,7 +1648,7 @@
       : `<span style="color: var(--text-sub); font-size: 12px;">（試算表第 ${record.rowNumber} 列，刪除後下方列將自動遞補）</span>`;
 
     document.getElementById("deletePreview").innerHTML = `
-      <strong>${escapeHtml(cleanDate)} · ${escapeHtml(record.target)}</strong><br>
+      <strong>${escapeHtml(cleanDateTime)} · ${escapeHtml(record.target)}</strong><br>
       ${escapeHtml(record.category)}${escapeHtml(valStr)}
       ${noteStr}<br>
       ${rowHint}
@@ -1638,7 +1680,7 @@
     btn.disabled = true;
     btn.textContent = "刪除中...";
 
-    const cleanDate = formatCleanDate(pendingDeleteRecord.date);
+    const cleanDateTime = formatCleanDateTime(pendingDeleteRecord.date);
 
     try {
       const response = await fetch(gasUrl, {
@@ -1649,7 +1691,7 @@
           token: gasToken,
           rowNumber: pendingDeleteRecord.rowNumber,
           original: {
-            date: cleanDate,
+            date: cleanDateTime,
             target: pendingDeleteRecord.target,
             category: pendingDeleteRecord.category,
             value: pendingDeleteRecord.value,
@@ -1733,7 +1775,7 @@
       : "";
 
     const listHtml = historyRecordsCache.map((r, idx) => {
-      const cleanDate = formatCleanDate(r.date);
+      const cleanDateTime = formatCleanDateTime(r.date);
       const valDisplay = r.value
         ? (r.category === "體重" && !r.value.endsWith("kg") ? ` · ${r.value} kg` : ` · ${r.value}`)
         : "";
@@ -1759,7 +1801,7 @@
       return `
         <div class="history-item">
           <div class="history-top">
-            <span class="history-date">${escapeHtml(cleanDate)}</span>
+            <span class="history-date">${escapeHtml(cleanDateTime)}</span>
             <div class="history-badges">
               ${pendingBadge}
               <span class="history-cat-badge">${escapeHtml(r.target)}</span>

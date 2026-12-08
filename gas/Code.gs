@@ -75,15 +75,38 @@ function doPost(e) {
   }
 }
 
+function formatCellDateTime(val, tz) {
+  if (val instanceof Date) {
+    const timePart = Utilities.formatDate(val, tz, "HH:mm");
+    const datePart = Utilities.formatDate(val, tz, "yyyy/MM/dd");
+    return timePart === "00:00" ? datePart : `${datePart} ${timePart}`;
+  }
+  return String(val || "").replace(/-/g, "/").trim();
+}
+
+function normalizeDateTimeStr(str) {
+  if (!str) return "";
+  const cleaned = String(str).replace(/-/g, "/").trim();
+  const match = cleaned.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{1,2}))?/);
+  if (match) {
+    const y = match[1];
+    const m = match[2].padStart(2, "0");
+    const d = match[3].padStart(2, "0");
+    if (match[4] !== undefined && match[5] !== undefined) {
+      const hh = match[4].padStart(2, "0");
+      const mm = match[5].padStart(2, "0");
+      return `${y}/${m}/${d} ${hh}:${mm}`;
+    }
+    return `${y}/${m}/${d}`;
+  }
+  return cleaned;
+}
+
 // 驗證目標列內容是否與前端送來的原始資料一致，防止併發誤刪/誤改
 function verifyRowMatch(sheet, rowNum, original, tz) {
   const row = sheet.getRange(rowNum, 1, 1, 5).getValues()[0];
-  let dateStr = row[0];
-  if (dateStr instanceof Date) {
-    dateStr = Utilities.formatDate(dateStr, tz, "yyyy/MM/dd");
-  }
   const current = {
-    date: normalizeDateStr(String(dateStr || "")),
+    date: normalizeDateTimeStr(formatCellDateTime(row[0], tz)),
     target: String(row[1] || ""),
     category: String(row[2] || ""),
     value: String(row[3] || ""),
@@ -91,24 +114,12 @@ function verifyRowMatch(sheet, rowNum, original, tz) {
   };
 
   return (
-    current.date === normalizeDateStr(String(original.date || "")) &&
+    current.date === normalizeDateTimeStr(original.date) &&
     current.target === String(original.target || "") &&
     current.category === String(original.category || "") &&
     current.value === String(original.value || "") &&
     current.note === String(original.note || "")
   );
-}
-
-function normalizeDateStr(str) {
-  if (!str) return "";
-  const d = new Date(str);
-  if (!isNaN(d.getTime())) {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}/${m}/${day}`;
-  }
-  return str.replace(/-/g, "/").trim();
 }
 
 function doGet(e) {
@@ -135,13 +146,9 @@ function doGet(e) {
       const tz = ss.getSpreadsheetTimeZone();
 
       const records = values.map((row, idx) => {
-        let dateStr = row[0];
-        if (dateStr instanceof Date) {
-          dateStr = Utilities.formatDate(dateStr, tz, "yyyy/MM/dd");
-        }
         return {
           rowNumber: startRow + idx,
-          date: String(dateStr || ""),
+          date: formatCellDateTime(row[0], tz),
           target: String(row[1] || ""),
           category: String(row[2] || ""),
           value: String(row[3] || ""),
