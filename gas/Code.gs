@@ -59,7 +59,20 @@ function doPost(e) {
       return createJsonResponse({ status: "success", message: "已更新該筆紀錄" });
     }
 
-    // 3C. 預設新增資料 (create)
+    // 3C. 新增資料 (支援單筆或「全部」拆分成多筆獨立資料)
+    if (Array.isArray(data.records) && data.records.length > 0) {
+      const rows = data.records.map(r => [
+        r.date || "",
+        r.target || "",
+        r.category || "",
+        r.value || "",
+        r.note || ""
+      ]);
+      const startRow = sheet.getLastRow() + 1;
+      sheet.getRange(startRow, 1, rows.length, 5).setValues(rows);
+      return createJsonResponse({ status: "success", message: `已寫入 ${rows.length} 筆紀錄` });
+    }
+
     sheet.appendRow([
       data.date || "",
       data.target || "",
@@ -102,7 +115,6 @@ function normalizeDateTimeStr(str) {
   return cleaned;
 }
 
-// 驗證目標列內容是否與前端送來的原始資料一致，防止併發誤刪/誤改
 function verifyRowMatch(sheet, rowNum, original, tz) {
   const row = sheet.getRange(rowNum, 1, 1, 5).getValues()[0];
   const current = {
@@ -140,23 +152,34 @@ function doGet(e) {
         return createJsonResponse({ status: "success", records: [] });
       }
 
-      const startRow = Math.max(2, lastRow - 9);
-      const numRows = lastRow - startRow + 1;
-      const values = sheet.getRange(startRow, 1, numRows, 5).getValues();
+      const filterTarget = String(e.parameter.target || "").trim();
+      const filterCategory = String(e.parameter.category || "").trim();
+      const totalDataRows = lastRow - 1;
+      const values = sheet.getRange(2, 1, totalDataRows, 5).getValues();
       const tz = ss.getSpreadsheetTimeZone();
 
-      const records = values.map((row, idx) => {
-        return {
-          rowNumber: startRow + idx,
+      const matched = [];
+      for (let i = values.length - 1; i >= 0; i--) {
+        const row = values[i];
+        const rowTarget = String(row[1] || "").trim();
+        const rowCategory = String(row[2] || "").trim();
+
+        if (filterTarget && rowTarget !== filterTarget) continue;
+        if (filterCategory && rowCategory !== filterCategory) continue;
+
+        matched.push({
+          rowNumber: i + 2,
           date: formatCellDateTime(row[0], tz),
-          target: String(row[1] || ""),
-          category: String(row[2] || ""),
+          target: rowTarget,
+          category: rowCategory,
           value: String(row[3] || ""),
           note: String(row[4] || "")
-        };
-      }).reverse();
+        });
 
-      return createJsonResponse({ status: "success", records: records });
+        if (matched.length >= 10) break;
+      }
+
+      return createJsonResponse({ status: "success", records: matched });
     }
 
     return createJsonResponse({ status: "ok", message: "Cat Care API is running" });

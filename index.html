@@ -247,6 +247,10 @@
       color: var(--active-text);
     }
 
+    .pill-btn.span-2 {
+      grid-column: span 2;
+    }
+
     .cat-dot {
       width: 9px;
       height: 9px;
@@ -254,6 +258,15 @@
       flex-shrink: 0;
       display: inline-block;
       box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+    }
+
+    .multi-dots {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .multi-dots .cat-dot + .cat-dot {
+      margin-left: -3px;
     }
 
     /* Cards & Inputs */
@@ -466,13 +479,29 @@
 
     .summary-label {
       color: var(--text-sub);
+      flex-shrink: 0;
     }
 
     .summary-val {
       font-weight: 600;
       text-align: right;
-      max-width: 65%;
+      max-width: 72%;
       word-break: break-word;
+    }
+
+    .summary-multi-badges {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 4px;
+    }
+
+    .summary-split-hint {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-sub);
+      margin-top: 4px;
     }
 
     .modal-actions {
@@ -484,7 +513,7 @@
     }
 
     .modal-actions-single {
-      margin-top: 16px;
+      margin-top: 14px;
       flex-shrink: 0;
     }
 
@@ -680,6 +709,73 @@
       flex-shrink: 0;
     }
 
+    /* History Dual-Row Filter Bar (Plan B) */
+    .history-filter-section {
+      flex-shrink: 0;
+      border-bottom: 1px solid #EBEBEF;
+      padding-bottom: 10px;
+      margin-bottom: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .filter-row-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-sub);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .filter-scroll-track {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 1px 0;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+
+    .filter-scroll-track::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-chip {
+      border: 1px solid var(--border-color);
+      background: var(--tag-bg);
+      color: var(--text-main);
+      border-radius: 14px;
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.12s ease;
+    }
+
+    .filter-chip.active {
+      background: var(--active-bg);
+      border-color: var(--active-bg);
+      color: var(--active-text);
+    }
+
+    .filter-chip .cat-dot {
+      width: 7px;
+      height: 7px;
+    }
+
     /* History List */
     .history-list {
       overflow-y: auto;
@@ -807,7 +903,7 @@
       background: var(--warn-bg);
       padding: 8px 12px;
       border-radius: 12px;
-      margin-bottom: 10px;
+      margin: 8px 0 4px;
       text-align: center;
     }
 
@@ -849,7 +945,7 @@
       <div id="statusBadge" class="status-badge status-disconnected" onclick="handleStatusClick()">
         ● 未設定連線
       </div>
-      <button class="icon-btn" onclick="openHistoryModal()" title="最近 10 筆紀錄">
+      <button class="icon-btn" onclick="openHistoryModal(true)" title="最近 10 筆紀錄">
         🕒
         <span class="badge-dot" id="historyPendingDot"></span>
       </button>
@@ -933,10 +1029,20 @@
   </div>
 </div>
 
-<!-- History Modal -->
+<!-- History Modal (方案 B：對象 + 照護項目雙排篩選) -->
 <div class="modal-overlay" id="historyModal" onclick="if(event.target === this) closeHistoryModal()">
   <div class="modal-card">
-    <h3 class="modal-title">最近 10 筆照護紀錄</h3>
+    <h3 class="modal-title" id="historyModalTitle">最近 10 筆照護紀錄</h3>
+    <div class="history-filter-section">
+      <div class="filter-row" id="historyTargetFilterRow">
+        <span class="filter-row-label">對象：</span>
+        <div class="filter-scroll-track" id="historyTargetFilters"></div>
+      </div>
+      <div class="filter-row">
+        <span class="filter-row-label">項目：</span>
+        <div class="filter-scroll-track" id="historyCategoryFilters"></div>
+      </div>
+    </div>
     <div id="historyContent" class="history-list"></div>
     <div class="modal-actions-single">
       <button class="btn-cancel" onclick="closeHistoryModal()">關閉</button>
@@ -985,6 +1091,7 @@
   // 系統設定檔 (精選 16 組大地/日落/巴洛克/復古質感色票)
   // ==========================================
   const DEFAULT_CATS = ["香菇"];
+  const ALL_CATS_KEY = "__ALL__";
   const CAT_LIST_KEY = "CAT_LIST";
   const CAT_COLORS_KEY = "CAT_COLORS";
 
@@ -1104,7 +1211,6 @@
     const r = parseInt(clean.substring(0, 2), 16);
     const g = parseInt(clean.substring(2, 4), 16);
     const b = parseInt(clean.substring(4, 6), 16);
-    // W3C 感知亮度公式 (閾值 150 對莫蘭迪/復古色系對比最舒適)
     const brightness = (r * 299 + g * 587 + b * 114) / 1000;
     return brightness > 150;
   }
@@ -1315,7 +1421,7 @@
     if (syncedCount > 0) {
       showToast(`✅ 已自動補上傳 ${syncedCount} 筆離線紀錄！`);
       if (document.getElementById("historyModal").classList.contains("show")) {
-        openHistoryModal();
+        openHistoryModal(false);
       }
     }
   }
@@ -1343,10 +1449,13 @@
   let tempCatItems = [];
   let newCatColor = CAT_PALETTE[1];
 
-  // Edit & Delete State
+  // Edit, Delete & History Filter State
   let editingRecord = null;
   let historyRecordsCache = [];
   let pendingDeleteRecord = null;
+  let historyFilterTarget = "";
+  let historyFilterCategory = "";
+  let historyFetchToken = 0;
 
   // Init
   generatePawIcon();
@@ -1423,12 +1532,17 @@
 
   function renderCats() {
     catList = getCatList();
-    if (!catList.includes(selectedCat)) {
+    const allowAllBtn = catList.length >= 2 && !editingRecord;
+
+    if (selectedCat === ALL_CATS_KEY && !allowAllBtn) {
+      selectedCat = catList[0];
+    } else if (selectedCat !== ALL_CATS_KEY && !catList.includes(selectedCat)) {
       selectedCat = catList[0];
     }
 
     const container = document.getElementById("catContainer");
     container.innerHTML = "";
+
     catList.forEach(cat => {
       const catColor = getCatColor(cat);
       const contrastText = getContrastTextColor(catColor);
@@ -1457,6 +1571,36 @@
       };
       container.appendChild(btn);
     });
+
+    // 當有 2 隻（含）以上貓咪且非單筆編輯模式時，顯示跨兩欄「全部」按鈕
+    if (allowAllBtn) {
+      const isAllActive = selectedCat === ALL_CATS_KEY;
+      const allBtn = document.createElement("div");
+      allBtn.className = `pill-btn span-2 ${isAllActive ? "active" : ""}`;
+
+      const dotsWrap = document.createElement("span");
+      dotsWrap.className = "multi-dots";
+      catList.forEach(c => {
+        const d = document.createElement("span");
+        d.className = "cat-dot";
+        d.style.backgroundColor = getCatColor(c);
+        if (isAllActive) {
+          d.style.boxShadow = "0 0 0 1.5px rgba(255,255,255,0.65)";
+        }
+        dotsWrap.appendChild(d);
+      });
+
+      const label = document.createElement("span");
+      label.textContent = `全部（一次登記 ${catList.length} 隻）`;
+
+      allBtn.appendChild(dotsWrap);
+      allBtn.appendChild(label);
+      allBtn.onclick = () => {
+        selectedCat = ALL_CATS_KEY;
+        renderCats();
+      };
+      container.appendChild(allBtn);
+    }
   }
 
   function renderCategories() {
@@ -1645,6 +1789,7 @@
     document.getElementById("editBanner").classList.remove("show");
     document.getElementById("mainSubmitBtn").innerHTML = `<span>✓</span> 送出紀錄`;
     setNowDateTime();
+    renderCats();
     selectedValue = "";
     isCustomSelected = false;
     document.getElementById("noteInput").value = "";
@@ -1678,15 +1823,33 @@
       ? `${selectedValue} ${selectedCategory.unit}`
       : (selectedValue.trim() || "（無）");
     const noteVal = document.getElementById("noteInput").value.trim() || "（無）";
-    const catBg = getCatColor(selectedCat);
-    const catText = getContrastTextColor(catBg);
+
+    const isAllTargets = selectedCat === ALL_CATS_KEY && !editingRecord;
+    const currentCats = getCatList();
+
+    let targetSummaryHtml = "";
+    if (isAllTargets) {
+      const badgesHtml = currentCats.map(c => {
+        const bg = getCatColor(c);
+        const fg = getContrastTextColor(bg);
+        return `<span class="history-cat-badge" style="background-color: ${bg}; color: ${fg};">${escapeHtml(c)}</span>`;
+      }).join("");
+      targetSummaryHtml = `
+        <div class="summary-multi-badges">${badgesHtml}</div>
+        <span class="summary-split-hint">將自動拆分為 ${currentCats.length} 筆獨立紀錄</span>
+      `;
+    } else {
+      const catBg = getCatColor(selectedCat);
+      const catText = getContrastTextColor(catBg);
+      targetSummaryHtml = `<span class="history-cat-badge" style="background-color: ${catBg}; color: ${catText};">${escapeHtml(selectedCat)}</span>`;
+    }
 
     document.getElementById("confirmModalTitle").textContent = editingRecord
       ? `確認修改第 ${editingRecord.rowNumber} 列紀錄`
-      : "確認照護紀錄";
+      : (isAllTargets ? `確認新增 ${currentCats.length} 筆照護紀錄` : "確認照護紀錄");
 
     document.getElementById("confirmSummary").innerHTML = `
-      <div class="summary-row"><span class="summary-label">對象</span><span class="summary-val"><span class="history-cat-badge" style="background-color: ${catBg}; color: ${catText};">${escapeHtml(selectedCat)}</span></span></div>
+      <div class="summary-row"><span class="summary-label">對象</span><span class="summary-val">${targetSummaryHtml}</span></div>
       <div class="summary-row"><span class="summary-label">日期時間</span><span class="summary-val">${formattedDateTime}</span></div>
       <div class="summary-row"><span class="summary-label">照護項目</span><span class="summary-val">${escapeHtml(selectedCategory.name)}</span></div>
       <div class="summary-row"><span class="summary-label">數值</span><span class="summary-val">${escapeHtml(displayVal)}</span></div>
@@ -1721,13 +1884,17 @@
     }
 
     const formattedDateTime = formatInputDateTime(document.getElementById("recordDate").value);
-    const recordData = {
+    const baseData = {
       date: formattedDateTime,
-      target: selectedCat,
       category: selectedCategory.name,
       value: selectedValue.trim(),
       note: document.getElementById("noteInput").value.trim()
     };
+
+    const isAllTargets = selectedCat === ALL_CATS_KEY && !editingRecord;
+    const recordsToCreate = isAllTargets
+      ? getCatList().map(catName => ({ ...baseData, target: catName }))
+      : [{ ...baseData, target: selectedCat }];
 
     if (editingRecord && !navigator.onLine) {
       closeConfirmModal();
@@ -1736,10 +1903,10 @@
     }
 
     if (!editingRecord && !navigator.onLine) {
-      enqueueRecord(recordData);
+      recordsToCreate.forEach(rec => enqueueRecord(rec));
       closeConfirmModal();
       resetFormAfterSubmit();
-      showToast("📦 目前無網路，已暫存本機待恢復連線自動上傳");
+      showToast(`📦 目前無網路，已暫存 ${recordsToCreate.length} 筆待恢復連線自動上傳`);
       return;
     }
 
@@ -1753,13 +1920,19 @@
           token: gasToken,
           rowNumber: editingRecord.rowNumber,
           original: editingRecord.original,
-          ...recordData
+          ...recordsToCreate[0]
         }
-      : {
-          action: "create",
-          token: gasToken,
-          ...recordData
-        };
+      : (recordsToCreate.length > 1
+          ? {
+              action: "create",
+              token: gasToken,
+              records: recordsToCreate
+            }
+          : {
+              action: "create",
+              token: gasToken,
+              ...recordsToCreate[0]
+            });
 
     try {
       const response = await fetch(gasUrl, {
@@ -1776,7 +1949,9 @@
           showToast("✅ 已成功更新該筆紀錄！");
         } else {
           resetFormAfterSubmit();
-          showToast("✅ 已成功寫入 Google Sheet！");
+          showToast(recordsToCreate.length > 1
+            ? `✅ 已為 ${recordsToCreate.length} 隻貓咪分別寫入紀錄！`
+            : "✅ 已成功寫入 Google Sheet！");
           syncOfflineQueue(true);
         }
       } else {
@@ -1786,10 +1961,10 @@
       if (editingRecord) {
         showToast("❌ 更新失敗，請檢查網路連線");
       } else {
-        enqueueRecord(recordData);
+        recordsToCreate.forEach(rec => enqueueRecord(rec));
         closeConfirmModal();
         resetFormAfterSubmit();
-        showToast("📦 網路中斷，已暫存本機待恢復連線自動上傳");
+        showToast(`📦 網路中斷，已暫存 ${recordsToCreate.length} 筆待恢復連線自動上傳`);
       }
     } finally {
       btn.disabled = false;
@@ -1842,7 +2017,7 @@
       saveOfflineQueue(queue);
       closeDeleteModal();
       showToast("已移除該筆待上傳紀錄");
-      openHistoryModal();
+      openHistoryModal(false);
       return;
     }
 
@@ -1879,7 +2054,7 @@
         }
         closeDeleteModal();
         showToast("🗑️ 已刪除紀錄並自動遞補");
-        openHistoryModal();
+        openHistoryModal(false);
       } else {
         showToast("❌ 刪除失敗：" + result.message);
       }
@@ -1891,8 +2066,99 @@
     }
   }
 
-  // History Modal Logic
-  async function openHistoryModal() {
+  // ==========================================
+  // History Modal & 方案 B 雙排篩選邏輯
+  // ==========================================
+  function renderHistoryFilterBars() {
+    const cats = getCatList();
+    if (historyFilterTarget && !cats.includes(historyFilterTarget)) {
+      historyFilterTarget = "";
+    }
+
+    // 第一排：對象篩選（當只有 1 隻貓時自動隱藏）
+    const targetRow = document.getElementById("historyTargetFilterRow");
+    const targetTrack = document.getElementById("historyTargetFilters");
+    if (cats.length <= 1) {
+      targetRow.style.display = "none";
+    } else {
+      targetRow.style.display = "flex";
+      targetTrack.innerHTML = "";
+
+      const allTargetBtn = document.createElement("button");
+      allTargetBtn.type = "button";
+      allTargetBtn.className = `filter-chip ${historyFilterTarget === "" ? "active" : ""}`;
+      allTargetBtn.textContent = "全部";
+      allTargetBtn.onclick = () => setHistoryFilterTarget("");
+      targetTrack.appendChild(allTargetBtn);
+
+      cats.forEach(catName => {
+        const bg = getCatColor(catName);
+        const fg = getContrastTextColor(bg);
+        const isActive = historyFilterTarget === catName;
+
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = `filter-chip ${isActive ? "active" : ""}`;
+        if (isActive) {
+          chip.style.backgroundColor = bg;
+          chip.style.borderColor = bg;
+          chip.style.color = fg;
+        }
+
+        const dot = document.createElement("span");
+        dot.className = "cat-dot";
+        dot.style.backgroundColor = isActive ? fg : bg;
+
+        const label = document.createElement("span");
+        label.textContent = catName;
+
+        chip.appendChild(dot);
+        chip.appendChild(label);
+        chip.onclick = () => setHistoryFilterTarget(catName);
+        targetTrack.appendChild(chip);
+      });
+    }
+
+    // 第二排：照護項目篩選
+    const catTrack = document.getElementById("historyCategoryFilters");
+    catTrack.innerHTML = "";
+
+    const allCatBtn = document.createElement("button");
+    allCatBtn.type = "button";
+    allCatBtn.className = `filter-chip ${historyFilterCategory === "" ? "active" : ""}`;
+    allCatBtn.textContent = "全部";
+    allCatBtn.onclick = () => setHistoryFilterCategory("");
+    catTrack.appendChild(allCatBtn);
+
+    CONFIG.categories.forEach(cObj => {
+      const isActive = historyFilterCategory === cObj.name;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `filter-chip ${isActive ? "active" : ""}`;
+      chip.textContent = cObj.name;
+      chip.onclick = () => setHistoryFilterCategory(cObj.name);
+      catTrack.appendChild(chip);
+    });
+
+    // 更新標題提示
+    const titleEl = document.getElementById("historyModalTitle");
+    const activeParts = [historyFilterTarget, historyFilterCategory].filter(Boolean);
+    titleEl.textContent = activeParts.length > 0
+      ? `最近 10 筆 · ${activeParts.join(" / ")}`
+      : "最近 10 筆照護紀錄";
+  }
+
+  function setHistoryFilterTarget(targetVal) {
+    historyFilterTarget = (historyFilterTarget === targetVal && targetVal !== "") ? "" : targetVal;
+    openHistoryModal(false);
+  }
+
+  function setHistoryFilterCategory(catVal) {
+    historyFilterCategory = (historyFilterCategory === catVal && catVal !== "") ? "" : catVal;
+    openHistoryModal(false);
+  }
+
+  async function openHistoryModal(resetFilters = false) {
     const gasUrl = localStorage.getItem("CAT_GAS_URL");
     const gasToken = localStorage.getItem("CAT_GAS_TOKEN");
 
@@ -1902,48 +2168,83 @@
       return;
     }
 
+    if (resetFilters) {
+      historyFilterTarget = "";
+      historyFilterCategory = "";
+    }
+
+    renderHistoryFilterBars();
+
     const container = document.getElementById("historyContent");
     document.getElementById("historyModal").classList.add("show");
 
     const pendingList = getOfflineQueue()
+      .filter(item => {
+        if (historyFilterTarget && item.target !== historyFilterTarget) return false;
+        if (historyFilterCategory && item.category !== historyFilterCategory) return false;
+        return true;
+      })
       .map(item => ({ ...item, isPending: true }))
       .reverse();
 
-    if (navigator.onLine && pendingList.length > 0 && !isSyncing) {
+    if (navigator.onLine && getOfflineQueue().length > 0 && !isSyncing) {
       syncOfflineQueue();
     }
 
+    const currentFetchId = ++historyFetchToken;
     let remoteRecords = [];
     let isOfflineFallback = false;
 
     if (navigator.onLine) {
-      container.innerHTML = `<div class="history-empty">讀取最新紀錄中...</div>`;
+      container.innerHTML = `<div class="history-empty">讀取紀錄中...</div>`;
       try {
-        const url = `${gasUrl}?action=history&token=${encodeURIComponent(gasToken)}`;
-        const response = await fetch(url);
+        const params = new URLSearchParams({
+          action: "history",
+          token: gasToken
+        });
+        if (historyFilterTarget) params.append("target", historyFilterTarget);
+        if (historyFilterCategory) params.append("category", historyFilterCategory);
+
+        const response = await fetch(`${gasUrl}?${params.toString()}`);
         const result = await response.json();
+
+        // 若使用者在等待期間又切換了其他篩選條件，忽略過期回應
+        if (currentFetchId !== historyFetchToken) return;
+
         if (result.status === "success" && Array.isArray(result.records)) {
           remoteRecords = result.records;
-          localStorage.setItem(CACHE_HISTORY_KEY, JSON.stringify(remoteRecords));
+          if (!historyFilterTarget && !historyFilterCategory) {
+            localStorage.setItem(CACHE_HISTORY_KEY, JSON.stringify(remoteRecords));
+          }
         }
       } catch (err) {
+        if (currentFetchId !== historyFetchToken) return;
         isOfflineFallback = true;
-        remoteRecords = JSON.parse(localStorage.getItem(CACHE_HISTORY_KEY) || "[]");
+        remoteRecords = JSON.parse(localStorage.getItem(CACHE_HISTORY_KEY) || "[]").filter(r => {
+          if (historyFilterTarget && r.target !== historyFilterTarget) return false;
+          if (historyFilterCategory && r.category !== historyFilterCategory) return false;
+          return true;
+        });
       }
     } else {
       isOfflineFallback = true;
-      remoteRecords = JSON.parse(localStorage.getItem(CACHE_HISTORY_KEY) || "[]");
+      remoteRecords = JSON.parse(localStorage.getItem(CACHE_HISTORY_KEY) || "[]").filter(r => {
+        if (historyFilterTarget && r.target !== historyFilterTarget) return false;
+        if (historyFilterCategory && r.category !== historyFilterCategory) return false;
+        return true;
+      });
     }
 
     historyRecordsCache = [...pendingList, ...remoteRecords].slice(0, 10);
 
     if (historyRecordsCache.length === 0) {
-      container.innerHTML = `<div class="history-empty">目前還沒有任何紀錄</div>`;
+      const hasFilter = Boolean(historyFilterTarget || historyFilterCategory);
+      container.innerHTML = `<div class="history-empty">${hasFilter ? "沒有符合此篩選條件的紀錄" : "目前還沒有任何紀錄"}</div>`;
       return;
     }
 
     const offlineBanner = isOfflineFallback
-      ? `<div class="offline-notice">目前為離線狀態，恢復網路後將自動補上傳待傳紀錄</div>`
+      ? `<div class="offline-notice">目前為離線狀態，僅顯示本機快取紀錄</div>`
       : "";
 
     const listHtml = historyRecordsCache.map((r, idx) => {
@@ -2016,7 +2317,7 @@
       if (navigator.onLine) {
         syncOfflineQueue();
       } else {
-        openHistoryModal();
+        openHistoryModal(true);
       }
     }
   }
