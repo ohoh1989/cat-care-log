@@ -1117,6 +1117,14 @@
   const CONFIG = {
     categories: [
       {
+        name: "特殊飲食",
+        type: "select",
+        options: ["主食罐", "化毛膏", "益生菌", "離胺酸", "乳鐵蛋白", "貓草/貓薄荷"],
+        allowCustom: true,
+        tags: ["配藥", "吃1次", "每次約8~10g", "全吃光", "配主食罐"],
+        placeholder: "例如：補充藥名、品牌或餵食狀況"
+      },
+      {
         name: "刷牙",
         type: "none",
         tags: ["乖乖配合", "有點掙扎", "使用指套", "使用牙刷"],
@@ -1158,14 +1166,6 @@
         type: "none",
         tags: ["左右耳皆清", "耳垢少", "耳垢偏多"],
         placeholder: "例如：使用清耳液擦拭"
-      },
-      {
-        name: "特殊飲食",
-        type: "select",
-        options: ["主食罐", "化毛膏", "益生菌", "離胺酸", "乳鐵蛋白", "貓草/貓薄荷"],
-        allowCustom: true,
-        tags: ["配藥", "吃1次", "每次約8~10g", "全吃光", "配主食罐"],
-        placeholder: "例如：補充藥名、品牌或餵食狀況"
       },
       {
         name: "疫苗",
@@ -1440,10 +1440,11 @@
   });
 
   // State
+  const DEFAULT_CATEGORY = CONFIG.categories.find(c => c.name === "特殊飲食") || CONFIG.categories[0];
   ensureCatColorsInitialized();
   let catList = getCatList();
   let selectedCat = catList[0];
-  let selectedCategory = CONFIG.categories[0];
+  let selectedCategory = DEFAULT_CATEGORY;
   let selectedValue = "";
   let isCustomSelected = false;
   let tempCatItems = [];
@@ -1466,7 +1467,7 @@
     setNowDateTime();
     renderCats();
     renderCategories();
-    selectCategory(CONFIG.categories[0]);
+    selectCategory(DEFAULT_CATEGORY);
     updateStatusUI();
     syncOfflineQueue();
   });
@@ -1770,7 +1771,7 @@
 
     document.getElementById("recordDate").value = toDateTimeLocalValue(cleanDateTime);
 
-    const matchedCatObj = CONFIG.categories.find(c => c.name === record.category) || CONFIG.categories[0];
+    const matchedCatObj = CONFIG.categories.find(c => c.name === record.category) || DEFAULT_CATEGORY;
     selectCategory(matchedCatObj, record.value || "");
 
     document.getElementById("noteInput").value = record.note || "";
@@ -1794,7 +1795,7 @@
     isCustomSelected = false;
     document.getElementById("noteInput").value = "";
     updateClearNoteBtn();
-    selectCategory(CONFIG.categories[0]);
+    selectCategory(DEFAULT_CATEGORY);
     if (!silent) {
       showToast("已取消編輯");
     }
